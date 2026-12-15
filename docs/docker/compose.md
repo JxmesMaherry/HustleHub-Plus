@@ -2,6 +2,14 @@
 
 The default stack runs the React client, the HTTPS API and a single-node MongoDB 8 replica set. The replica set enables the transaction that commits each booking and its simulated payment together. Compose waits for MongoDB to elect a writable primary before starting the API, then waits for API health before starting the client.
 
+## Portfolio demo
+
+From a clone, run `./scripts/demo.sh --seed` with Docker running and port 5180 available. Open [the demo](http://localhost:5180) and use the printed local credentials. Use `./scripts/demo.sh` for the same stack without inserting sample data. The demo launcher uses Bash-compatible shell tooling on macOS, Linux or WSL and requires Compose 2.24.4 or newer. [Compose override requirements](https://docs.docker.com/reference/compose-file/merge/#replace-value)
+
+The `hustlehub-demo` project has its own MongoDB database and Docker volumes. It exposes only the browser port on loopback. Nginx verifies the API's certificate using a public-only volume, while the API reads its signing secret from a private volume. A browser can sign in without importing a certificate. The development stack still uses the separate frontend and HTTPS API ports below.
+
+Seeding creates three reusable accounts and three gigs in one database transaction. It leaves existing demo data in place, including changes to sample gigs. `./scripts/demo.sh --stop` stops the demo and keeps its volumes. Running it again reuses its records and sign-ins.
+
 ## Start the application
 
 Run these commands from the repository root with Docker Desktop or Docker Engine and Compose running. If you already have a root `.env` with a `JWT_SECRET`, keep it and skip the first command.

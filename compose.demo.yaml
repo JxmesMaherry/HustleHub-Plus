@@ -1,0 +1,44 @@
+name: hustlehub-demo
+
+services:
+  tls-init:
+    entrypoint: ["/bin/sh", "/demo-init.sh"]
+    volumes:
+      - ./docker/demo-init.sh:/demo-init.sh:ro
+      - demo_public_cert:/public-cert
+
+  api:
+    image: hustlehub-demo-api:local
+    ports: !reset []
+    environment:
+      MONGO_URI: mongodb://mongo:27017/hustlehub_demo?replicaSet=rs0
+      HUSTLEHUB_DEMO: "true"
+      CLIENT_ORIGIN: http://localhost:5180
+      JWT_SECRET: ""
+      JWT_EXPIRES_IN: "1h"
+      BCRYPT_SALT_ROUNDS: "12"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        JWT_SECRET="$$(cat /app/certs/demo-jwt-secret)"
+        test "$${#JWT_SECRET}" -eq 64
+        export JWT_SECRET
+        exec node index.js
+
+  client:
+    image: hustlehub-demo-client:local
+    build:
+      args:
+        VITE_API_URL: http://localhost:5180
+    ports: !override ["127.0.0.1:5180:8080"]
+    volumes:
+      - ./docker/demo-proxy.conf:/etc/nginx/hustlehub/demo.conf:ro
+      - demo_public_cert:/etc/nginx/hustlehub/certs:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q -O /dev/null http://127.0.0.1:8080/ && wget -q -O /dev/null http://127.0.0.1:8080/health
+
+volumes:
+  demo_public_cert:

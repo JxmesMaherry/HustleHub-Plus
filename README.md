@@ -133,11 +133,23 @@ The React client never connects to MongoDB directly. Authentication, prices, fin
 
 ## Getting started
 
+### One-command Docker demo
+
+With Docker running, Compose 2.24.4 or newer, and port 5180 free, run this from the cloned repository.
+
+```bash
+./scripts/demo.sh --seed
+```
+
+Open [the demo](http://localhost:5180). The command prints sign-ins for the client, freelancer and administrator and creates three sample gigs. Sign in as the client to book a sample gig, then switch to the freelancer to see the simulated income. Run `./scripts/demo.sh` without `--seed` for an empty first launch. Later seeded launches fill in missing samples and preserve existing records.
+
+The demo generates its signing secret and credentials inside Docker. The browser connects on loopback, and Nginx verifies HTTPS to the API inside Docker. The first build downloads images and dependencies. Stop the demo with `./scripts/demo.sh --stop`. It keeps its own database volume so your demo data survives a restart. [Demo and development stacks](docs/docker/compose.md#portfolio-demo)
+
 ### Requirements
 
-- Docker Desktop or Docker Engine with Compose for the application stack and database.
-- OpenSSL on the host to generate a JWT signing secret.
-- Node.js 24 and npm if running the API and frontend on the host or running local tests.
+- Docker Desktop or Docker Engine with Compose for the development stack and database.
+- OpenSSL on the host for the manual development setup.
+- Node.js 24 and npm to run the API and frontend on the host or to run local tests.
 
 For a fresh checkout, clone the portfolio repository.
 

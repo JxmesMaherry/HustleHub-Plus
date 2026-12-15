@@ -123,6 +123,17 @@ test('the default stack logs to stdout and optional monitoring runs entirely loc
   assert.match(read('docker/grafana/datasources.yaml'), /url: http:\/\/loki:3100/);
 });
 
+test('the demo has separate data and publishes only its browser port', () => {
+  const demo = read('compose.demo.yaml');
+  assert.match(demo, /^name: hustlehub-demo$/m);
+  assert.match(demo, /ports: !reset \[\]/);
+  assert.match(demo, /ports: !override \["127\.0\.0\.1:5180:8080"\]/);
+  assert.match(demo, /MONGO_URI: mongodb:\/\/mongo:27017\/hustlehub_demo\?replicaSet=rs0/);
+  assert.match(demo, /demo_public_cert:\/etc\/nginx\/hustlehub\/certs:ro/);
+  assert.match(read('docker/demo-proxy.conf'), /proxy_ssl_verify on;/);
+  assert.match(read('scripts/demo.sh'), /if \[ "\$mode" = "--seed" \]; then\n\s+demo_compose exec/);
+});
+
 test('the integration smoke script refuses non-disposable databases', () => {
   assert.match(smoke, /COMPOSE_CI_FIXTURE/);
   assert.match(smoke, /process\.env\.MONGO_URI/);
