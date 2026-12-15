@@ -230,9 +230,9 @@ test('empty coverage and paths outside the package fail closed', () => {
 });
 
 
-test('Postman CLI inventories remain aligned with the untouched collections', () => {
-  assert.equal(selectSuite('functional').expected.length, 120);
-  assert.equal(selectSuite('security').expected.length, 103);
+test('Postman CLI inventories include the booking lifecycle scenarios', () => {
+  assert.equal(selectSuite('functional').expected.length, 122);
+  assert.equal(selectSuite('security').expected.length, 107);
   assert.equal(selectSuite('limits').expected.length, 13);
   assert.equal(selectSuite('security').folder, 'Security Matrix');
   assert.equal(selectSuite('limits').folder, 'Rate Limits');

@@ -2082,7 +2082,7 @@
       "name": "04 Bookings",
       "item": [
         {
-          "name": "Booking - Create and Capture Transaction",
+          "name": "Booking - Request Gig",
           "request": {
             "auth": {
               "type": "noauth"
@@ -2164,6 +2164,88 @@
               "path": [
                 "api",
                 "bookings"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Booking - Freelancer Accepts Request",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{hh.token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{hh.body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{hh.baseUrl}}/api/bookings/{{hh.bookingId}}/status",
+              "host": [
+                "{{hh.baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{hh.bookingId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Booking - Freelancer Completes Accepted Booking",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{hh.token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{hh.body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{hh.baseUrl}}/api/bookings/{{hh.bookingId}}/status",
+              "host": [
+                "{{hh.baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{hh.bookingId}}",
+                "status"
               ]
             }
           },
@@ -4234,8 +4316,10 @@
           "  \"Reactivate Own Gig\": {\"status\":200,\"check\":\"gig\",\"expected\":{\"active\":true,\"price\":800.25},\"auth\":\"freelancer\",\"body\":{\"active\":true}},",
           "  \"Delete Gig - Owner Success\": {\"status\":200,\"check\":\"message\",\"message\":\"Gig deleted successfully\",\"auth\":\"freelancer\"},",
           "  \"Get Gig - Deleted Gig Gone\": {\"status\":404,\"error\":\"Gig not found\",\"done\":\"03\"},",
-          "  \"Booking - Create and Capture Transaction\": {\"status\":201,\"check\":\"booking\",\"create\":true,\"key\":\"new\",\"auth\":\"client\",\"body\":{\"gigId\":\"{{hh.gigId}}\"}},",
+          "  \"Booking - Request Gig\": {\"status\":201,\"check\":\"booking\",\"create\":true,\"key\":\"new\",\"auth\":\"client\",\"body\":{\"gigId\":\"{{hh.gigId}}\"}},",
           "  \"Booking - Replay Same Key Returns Original\": {\"status\":200,\"check\":\"replay\",\"key\":\"reuse\",\"auth\":\"client\",\"body\":{\"gigId\":\"{{hh.gigId}}\"}},",
+          "  \"Booking - Freelancer Accepts Request\": {\"status\":200,\"check\":\"booking\",\"setStatus\":\"accepted\",\"auth\":\"freelancer\",\"body\":{\"status\":\"accepted\"}},",
+          "  \"Booking - Freelancer Completes Accepted Booking\": {\"status\":200,\"check\":\"booking\",\"setStatus\":\"completed\",\"auth\":\"freelancer\",\"body\":{\"status\":\"completed\"}},",
           "  \"Income - Year-to-Date Matches Confirmed Booking\": {\"status\":200,\"check\":\"income\",\"finance\":\"ytd\",\"auth\":\"freelancer\"},",
           "  \"Income - Monthly Breakdown Covers Tax Year\": {\"status\":200,\"check\":\"income\",\"finance\":\"monthly\",\"auth\":\"freelancer\"},",
           "  \"Income - Tax-Year Boundaries\": {\"status\":200,\"check\":\"income\",\"finance\":\"boundary\",\"auth\":\"freelancer\"},",
@@ -4391,7 +4475,7 @@
           "    pm.expect(value.client).to.eql(get('clientId'));",
           "    pm.expect(value.freelancer).to.eql(get('freelancerId'));",
           "    pm.expect(value.amount).to.eql(Number(get('price')));",
-          "    pm.expect(value.status).to.eql('confirmed');",
+          "    pm.expect(value.status).to.eql(s.setStatus || get('bookingStatus') || 'requested');",
           "  }",
           "",
           "  function privateFields(value, path = '') {",
@@ -4593,49 +4677,47 @@
           "        }",
           "",
           "        case 'booking': {",
-          "          booking(hhResponseBody.booking);",
+          "          const value = hhResponseBody.booking;",
+          "          booking(value);",
           "",
           "          if (s.create) {",
-          "            const transaction = hhResponseBody.transaction;",
-          "",
-          "            id(transaction.id);",
-          "            pm.expect(transaction.booking).to.eql(hhResponseBody.booking.id);",
-          "            pm.expect(transaction.client).to.eql(hhResponseBody.booking.client);",
-          "            pm.expect(transaction.freelancer).to.eql(hhResponseBody.booking.freelancer);",
-          "            pm.expect(transaction.amount).to.eql(hhResponseBody.booking.amount);",
-          "            pm.expect(transaction.status).to.eql('confirmed');",
-          "",
           "            pm.expect(hhResponseBody.replayed, 'First booking must not be a replay').to.eql(false);",
-          "            pm.expect(hhResponseBody.message)",
-          "              .to.eql('Booking confirmed and simulated transaction recorded');",
-          "            pm.expect(",
-          "              Number(pm.response.headers.get('RateLimit-Remaining')),",
-          "              'Restart the API before a fresh full run: booking quota is already partly used'",
-          "            ).to.be.at.least(9);",
-          "",
-          "            save('bookingId', hhResponseBody.booking.id);",
-          "            save('bookingCreatedAt', hhResponseBody.booking.createdAt);",
-          "            save('transactionId', transaction.id);",
+          "            pm.expect(hhResponseBody.message).to.eql('Booking request submitted');",
+          "            pm.expect(hhResponseBody.transaction).to.eql(null);",
+          "            pm.expect(Number(pm.response.headers.get('RateLimit-Remaining'))).to.be.at.least(9);",
+          "            save('bookingId', value.id);",
+          "            save('bookingCreatedAt', value.createdAt);",
+          "            save('bookingStatus', value.status);",
           "          } else {",
-          "            pm.expect(hhResponseBody.booking.id).to.eql(get('bookingId'));",
+          "            pm.expect(value.id).to.eql(get('bookingId'));",
           "          }",
           "",
+          "          if (s.setStatus) {",
+          "            const transaction = hhResponseBody.transaction;",
+          "            if (s.setStatus === 'completed') {",
+          "              id(transaction.id);",
+          "              pm.expect(transaction.booking).to.eql(value.id);",
+          "              pm.expect(transaction.client).to.eql(value.client);",
+          "              pm.expect(transaction.freelancer).to.eql(value.freelancer);",
+          "              pm.expect(transaction.amount).to.eql(value.amount);",
+          "              pm.expect(transaction.status).to.eql('confirmed');",
+          "              save('paymentCreatedAt', transaction.createdAt);",
+          "            } else {",
+          "              pm.expect(transaction).to.eql(null);",
+          "            }",
+          "            save('bookingStatus', value.status);",
+          "          }",
           "          break;",
           "        }",
           "",
-          "        case 'replay': {",
+          "        case 'replay':",
           "          pm.expect(hhResponseBody.replayed).to.eql(true);",
-          "          pm.expect(hhResponseBody.message).to.eql('Booking already confirmed for this request');",
+          "          pm.expect(hhResponseBody.message).to.eql('Booking request already exists');",
           "          booking(hhResponseBody.booking);",
-          "          pm.expect(hhResponseBody.booking.id, 'Replay returns the original booking')",
-          "            .to.eql(get('bookingId'));",
+          "          pm.expect(hhResponseBody.booking.id).to.eql(get('bookingId'));",
           "          pm.expect(hhResponseBody.booking.createdAt).to.eql(get('bookingCreatedAt'));",
-          "          pm.expect(hhResponseBody.transaction.id, 'Replay returns the original transaction')",
-          "            .to.eql(get('transactionId'));",
-          "          pm.expect(hhResponseBody.transaction.booking).to.eql(get('bookingId'));",
-          "          pm.expect(hhResponseBody.transaction.amount).to.eql(Number(get('price')));",
+          "          pm.expect(hhResponseBody.transaction).to.eql(null);",
           "          break;",
-          "        }",
           "",
           "        case 'bookings': {",
           "          pm.expect(hhResponseBody.bookings).to.be.an('array');",
@@ -4855,7 +4937,7 @@
           "",
           "      if (!s.empty) {",
           "        test('Financial - booking counted in its South African month', function () {",
-          "          const bookedMonth = saDate(Date.parse(get('bookingCreatedAt'))).slice(0, 7);",
+          "          const bookedMonth = saDate(Date.parse(get('paymentCreatedAt'))).slice(0, 7);",
           "          r.monthlyIncome.forEach((m) => {",
           "            const isBooked = m.month === bookedMonth;",
           "            pm.expect(cents(m.totalIncome), m.month).to.eql(isBooked ? expectedCents : 0);",
@@ -4882,7 +4964,7 @@
           "        pm.expect(r.taxYear.asOfDate >= rules.startDate && r.taxYear.asOfDate <= rules.endDate)",
           "          .to.eql(true);",
           "        if (!s.empty) {",
-          "          const bookedDay = saDate(Date.parse(get('bookingCreatedAt')));",
+          "          const bookedDay = saDate(Date.parse(get('paymentCreatedAt')));",
           "          pm.expect(bookedDay >= rules.startDate && bookedDay <= r.taxYear.asOfDate,",
           "            'Booking falls inside the reported tax-year window').to.eql(true);",
           "        }",

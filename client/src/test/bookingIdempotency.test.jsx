@@ -16,8 +16,8 @@ async function findGigCard(title) {
 }
 
 async function confirmInCard(user, card) {
-  await user.click(within(card).getByRole('button', { name: 'Book this gig' }));
-  await user.click(within(card).getByRole('button', { name: 'Confirm booking' }));
+  await user.click(within(card).getByRole('button', { name: 'Request this gig' }));
+  await user.click(within(card).getByRole('button', { name: 'Send request' }));
 }
 
 describe('booking replay protection', () => {
@@ -28,8 +28,8 @@ describe('booking replay protection', () => {
       'POST /api/bookings': {
         status: 201,
         body: {
-          booking: { id: 'a'.repeat(24), gig: 'g1', amount: 450.25, status: 'confirmed' },
-          transaction: { id: 'b'.repeat(24) },
+          booking: { id: 'a'.repeat(24), gig: 'g1', amount: 450.25, status: 'requested' },
+          transaction: null,
           replayed: false
         }
       }
@@ -38,7 +38,7 @@ describe('booking replay protection', () => {
 
     const card = await findGigCard('Web design');
     await confirmInCard(user, card);
-    expect(await within(card).findByText('Booking confirmed.')).toBeInTheDocument();
+    expect(await within(card).findByText('Booking requested.')).toBeInTheDocument();
 
     const calls = callsTo(fetchMock, 'POST /api/bookings');
     expect(calls).toHaveLength(1);
@@ -59,8 +59,8 @@ describe('booking replay protection', () => {
           : {
             status: 201,
             body: {
-              booking: { id: 'a'.repeat(24), gig: 'g1', amount: 450.25, status: 'confirmed' },
-              transaction: { id: 'b'.repeat(24) }
+              booking: { id: 'a'.repeat(24), gig: 'g1', amount: 450.25, status: 'requested' },
+              transaction: null
             }
           };
       }
@@ -71,8 +71,8 @@ describe('booking replay protection', () => {
     await confirmInCard(user, card);
     expect(await within(card).findByRole('alert')).toHaveTextContent('Too many');
 
-    await user.click(within(card).getByRole('button', { name: 'Confirm booking' }));
-    expect(await within(card).findByText('Booking confirmed.')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Send request' }));
+    expect(await within(card).findByText('Booking requested.')).toBeInTheDocument();
 
     const calls = callsTo(fetchMock, 'POST /api/bookings');
     expect(calls).toHaveLength(2);
@@ -93,7 +93,7 @@ describe('booking replay protection', () => {
     expect(await within(card).findByText('Booking status unconfirmed.')).toBeInTheDocument();
     expect(within(card).getByText('Check My bookings')).toBeInTheDocument();
     expect(callsTo(fetchMock, 'POST /api/bookings')).toHaveLength(1);
-    expect(within(card).queryByRole('button', { name: 'Confirm booking' })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument();
   });
 
   it('creates distinct keys for independent bookings', async () => {
@@ -110,9 +110,9 @@ describe('booking replay protection', () => {
               id: String(number).repeat(24),
               gig: JSON.parse(init.body).gigId,
               amount: 200,
-              status: 'confirmed'
+              status: 'requested'
             },
-            transaction: { id: String(number + 2).repeat(24) }
+            transaction: null
           }
         };
       }
@@ -121,11 +121,11 @@ describe('booking replay protection', () => {
 
     const first = await findGigCard('Web design');
     await confirmInCard(user, first);
-    expect(await within(first).findByText('Booking confirmed.')).toBeInTheDocument();
+    expect(await within(first).findByText('Booking requested.')).toBeInTheDocument();
 
     const second = await findGigCard('Tutoring');
     await confirmInCard(user, second);
-    expect(await within(second).findByText('Booking confirmed.')).toBeInTheDocument();
+    expect(await within(second).findByText('Booking requested.')).toBeInTheDocument();
 
     const calls = callsTo(fetchMock, 'POST /api/bookings');
     expect(calls).toHaveLength(2);

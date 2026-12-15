@@ -4,11 +4,11 @@
 
 ## 1. Source of truth
 
-1. The latest **clean, committed snapshot from the personal `main` branch** is the starting point for future work. The repository, not a remembered code sketch, determines what actually exists.
+1. The latest **clean, committed snapshot from the personal `dev` branch** is the starting point for future work. The repository, not a remembered code sketch, determines what actually exists.
 2. For implementation decisions, inspect the affected application files, tests, configuration contracts, and linked engineering documentation before proposing changes.
 3. Preserve existing business rules and security boundaries unless a new requirement explicitly changes them. Avoid inventing APIs, database fields, directories, permissions or test commands.
 4. If a snapshot becomes stale after commits, take a new one. State the exact commit hash when documenting a new baseline.
-5. The personal repository's `origin` should point to `HustleHub-Plus.git`, with `main` as the product baseline. Do not push product-development work to earlier collaboration remotes.
+5. The personal repository's `origin` should point to `HustleHub-Plus.git`, with `dev` as the product baseline. Do not push product-development work to earlier collaboration remotes.
 
 Useful checks:
 
@@ -25,11 +25,11 @@ git log -1 --oneline
 HustleHub+ has three account roles: `client`, `freelancer` and `admin`.
 
 - Visitors browse active listings and create client/freelancer accounts.
-- Clients book active gigs, receive a confirmation and review their own booking history.
-- Freelancers manage only their gigs and can review their own confirmed transactions, income and illustrative tax projection.
+- Clients request active gigs, withdraw pending requests and track their own bookings. Either participant can cancel an accepted booking.
+- Freelancers manage their gigs, accept or decline requests, and complete accepted bookings. They can review their confirmed transactions, income and illustrative tax projection.
 - Administrators review safe user/booking data and moderate gigs; public registration must never grant administrator privileges.
 
-**Money:** Payments are simulated. Successful bookings persist a booking and its simulated transaction. Never present this system as a live payments platform without an explicitly designed payment-provider integration.
+**Money:** Payments are simulated. Requests start pending. Completing an accepted booking records its simulated transaction atomically. Never present this system as a live payments platform without an explicitly designed payment-provider integration.
 
 **Financial reporting:** Confirmed transactions are the source for income. The currently implemented tax logic uses a **2026/27 South African tax-year model** and annualises year-to-date revenue. It is illustrative, not a determination of tax owed. Changing or adding tax years requires updated sources, independent test oracles and UI explanations.
 
@@ -41,7 +41,7 @@ HustleHub+ has three account roles: `client`, `freelancer` and `admin`.
 | Authentication | API validates JWT signatures, expiry, current database role and session version on protected requests |
 | Authorisation | Ownership and role checks run server-side, even when the React UI already hides a control |
 | Booking | Server determines owner, freelancer and price; UUID-v4 idempotency key prevents duplicate records |
-| Persistence | Booking and transaction creation are atomic within MongoDB transactions |
+| Persistence | Booking completion and the simulated payment commit in one MongoDB transaction |
 | Income | Only the authenticated freelancer's confirmed transactions feed reporting |
 | Logging | Allowlisted structured events; never log tokens, credentials, request bodies or personal data |
 | Containers | API and Nginx client run as non-root processes with localhost-bound development ports |
@@ -80,12 +80,12 @@ scripts/ci/                   CI test orchestration and validation
 
 ## 5. Development workflow
 
-Start changes from the latest personal `main` branch and use a scoped feature branch.
+Start changes from the latest personal `dev` branch and use a scoped feature branch.
 
 ```bash
 cd ~/Documents/GitHub/HustleHub-Plus
-git switch main
-git pull --ff-only origin main
+git switch dev
+git pull --ff-only origin dev
 git switch -c feature/<short-topic>
 ```
 
@@ -95,7 +95,7 @@ Before changing code:
 2. Identify the smallest change that satisfies the requirement.
 3. Add or adjust a test for behaviour or a security invariant that changes.
 4. Keep the work broken into reviewable commits (`feat:`, `fix:`, `test:`, `docs:`, `ci:`).
-5. Use pull requests into `main` once the personal CI and branch rules have been configured.
+5. Use pull requests into `dev` once the personal CI and branch rules have been configured.
 
 When implementing fixes in a separate development conversation, provide **the complete contents of every changed file**, with its exact repository-relative path before the code. Keep the same commenting style and explain how to verify the change. Never assume the file still matches a previous snapshot.
 
@@ -145,7 +145,7 @@ The [external service inventory](docs/docker/local-services.md) lists the local 
 - **Signing and administrator access:** Use a locally generated JWT signing secret and promote only a controlled account. Rotate the older administrator credential wherever it is still valid.
 - **Observability:** Use Docker logs or the local Grafana and Loki overlay. The optional native Grafana Cloud transport reads its credentials from the API environment.
 - **Static analysis:** Run the local SonarQube service or configure the personal repository's optional SonarCloud gate as described in the [service inventory](docs/docker/local-services.md#local-sonarqube).
-- **GitHub:** Configure repository-owned Actions variables, secrets and branch rules in GitHub. Require the passing `CI gate` for merges into `main`.
+- **GitHub:** Configure repository-owned Actions variables, secrets and branch rules in GitHub. Require the passing `CI gate` for merges into `dev`.
 
 ## 9. Security and release checks
 
@@ -153,21 +153,21 @@ Before sharing the repository broadly or deploying it:
 
 - [ ] Audit old commits, committed exports, screenshots and documentation for embedded credentials or private information.
 - [ ] Rotate the known historically exposed administrator credential everywhere it is still valid.
-- [ ] Verify a live SonarCloud quality gate on `main` if that hosted service is enabled.
+- [ ] Verify a live SonarCloud quality gate if that hosted service is enabled.
 - [ ] Use a fresh JWT signing secret and provision any deployment database under your own account.
 - [ ] Confirm role/ownership, booking idempotency and tax invariants under the current code.
 - [ ] Verify localhost development TLS and hosting-grade TLS separately.
 - [ ] Review unpinned JWT algorithm verification, browser-facing CSP, session storage exposure and in-memory rate limits before public deployment.
 - [ ] Confirm the difference between simulated transactions and real financial processing remains clear in UI and docs.
-- [ ] Require relevant checks for merges into `main`.
+- [ ] Require relevant checks for merges into `dev`.
 - [ ] Update the source snapshot after release and record its exact commit.
 
 ## 10. Snapshot and handover workflow
 
 A snapshot is a **shareable, redacted view of the current source**, not a replacement for the Git repository. To establish a new source of truth:
 
-1. Merge intended changes into personal `main` and verify the working tree is clean.
-2. Check `git rev-parse HEAD` against `git rev-parse origin/main`.
+1. Merge intended changes into personal `dev` and verify the working tree is clean.
+2. Check `git rev-parse HEAD` against `git rev-parse origin/dev`.
 3. Run a personal-repository snapshot script that captures tracked text files, commit metadata and this playbook, while excluding local secrets, certificates and binary evidence.
 4. Inspect the output for credentials before sharing it. Automated redaction is a precaution, not a guarantee.
 5. In a new conversation, supply the **latest source snapshot** and this playbook. Treat the captured source as the code baseline and re-check changed files before making replacements.

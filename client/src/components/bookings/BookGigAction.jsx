@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../context/useAuth';
 import { formatPrice } from '../gigs/gigFormat';
-import { bookingReference, describeBookingError, toSafeBooking } from './bookingFormat';
+import { BOOKING_STATUS_LABELS, bookingReference, describeBookingError, toSafeBooking } from './bookingFormat';
 
 // A failed response does not prove that the server rolled back a booking.
 function outcomeMayBeCommitted(error) {
@@ -43,7 +43,7 @@ export default function BookGigAction({ gig }) {
       const booking = toSafeBooking(data?.booking);
 
       // A booking might be committed even if its response is unreadable.
-      if (!booking || typeof data?.transaction?.id !== 'string') {
+      if (!booking || booking.status === 'unknown') {
         throw new Error('The booking response could not be verified.');
       }
 
@@ -74,10 +74,12 @@ export default function BookGigAction({ gig }) {
   if (state.step === 'done') {
     return (
       <div className="booking-done" role="status">
-        <p className="booking-done-title">Booking confirmed.</p>
+        <p className="booking-done-title">
+          {state.booking.status === 'requested' ? 'Booking requested.' : 'Booking already recorded.'}
+        </p>
         <p className="booking-note">
           Reference <span className="booking-ref">{bookingReference(state.booking.id)}</span>.
-          A simulated payment of {formatPrice(state.booking.amount)} has been recorded.
+          {' '}Status: {BOOKING_STATUS_LABELS[state.booking.status]}.
         </p>
         <Link to="/bookings">View my bookings</Link>
       </div>
@@ -101,7 +103,7 @@ export default function BookGigAction({ gig }) {
   if (state.step === 'idle') {
     return (
       <button type="button" onClick={() => setState({ step: 'confirming', error: '', booking: null })}>
-        Book this gig
+        Request this gig
       </button>
     );
   }
@@ -109,13 +111,13 @@ export default function BookGigAction({ gig }) {
   const submitting = state.step === 'submitting';
 
   return (
-    <div className="booking-confirm" role="group" aria-label={`Confirm booking ${gig.title}`}>
-      <p>Book this gig for <strong>{formatPrice(gig.price)}</strong>?</p>
-      <p className="booking-note">Payment is simulated. No card details are collected.</p>
+    <div className="booking-confirm" role="group" aria-label={`Request booking ${gig.title}`}>
+      <p>Request this gig for <strong>{formatPrice(gig.price)}</strong>?</p>
+      <p className="booking-note">The freelancer reviews your request. Simulated payment is recorded on completion.</p>
       {state.error && <p className="field-error" role="alert">{state.error}</p>}
       <div className="booking-buttons">
         <button type="button" onClick={confirmBooking} disabled={submitting} autoFocus>
-          {submitting ? 'Booking...' : 'Confirm booking'}
+          {submitting ? 'Sending…' : 'Send request'}
         </button>
         <button
           type="button"

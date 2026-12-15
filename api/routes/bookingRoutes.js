@@ -4,7 +4,8 @@ const {
   createBooking,
   getMyBookings,
   getFreelancerBookings,
-  getBookingById
+  getBookingById,
+  updateBookingStatus
 } = require('../controllers/bookingController');
 
 const {
@@ -48,12 +49,19 @@ router.get(
   getFreelancerBookings
 );
 
-// Clients may retrieve an individual booking only when they own it.
+// Both participants can open a booking and use only their permitted actions.
 router.get(
   '/:id',
   protect,
-  authorizeRoles('client'),
+  authorizeRoles('client', 'freelancer'),
   getBookingById
+);
+
+router.patch(
+  '/:id/status',
+  protect,
+  authorizeRoles('client', 'freelancer'),
+  updateBookingStatus
 );
 
 module.exports = router;

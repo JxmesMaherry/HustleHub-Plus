@@ -46,7 +46,7 @@ Let Postman calculate `Content-Length` and `Host`. Do not save placeholder heade
 | `adminEmail`, `adminPassword` | Environment | Assessment administrator. Keep the password blank in the committed file. |
 | `hh.runId`, `hh.password`, `hh.*Email` | Collection (generated) | Unique per run: `client.<runId>@hustlehub.test` and so on. |
 | `hh.*Token`, `hh.*Id` | Collection (captured) | JWTs and account IDs captured by folder 02. |
-| `hh.gigId`, `hh.price`, `hh.bookingId`, `hh.transactionId`, `hh.bookingCreatedAt`, `hh.bookingKey` | Collection (captured) | Resource state reused by folders 04–06. |
+| `hh.gigId`, `hh.price`, `hh.bookingId`, `hh.bookingStatus`, `hh.bookingCreatedAt`, `hh.paymentCreatedAt`, `hh.bookingKey` | Collection (captured) | Resource state reused by folders 04–06. |
 | `hh.done.NN` | Collection (captured) | Folder-completion markers that later folders check. |
 
 Folder 02 clears all `hh.*` values at the start of every run.
@@ -66,7 +66,7 @@ Later folders reuse the accounts, JWTs and identifiers captured by earlier folde
 | 07 Security and Controlled Errors | 7 | Malformed JSON, oversized bodies, unknown routes, NoSQL operators and array input. |
 | 08 Rate Limiting | 4 | Automatic login and booking exhaustion, `429` headers and forwarded-IP bypass rejection. Always last. |
 
-There are **120 request definitions**: the 112 Part 2 definitions plus 8 Part 3 financial definitions. Every Part 2 contract still applies. Three were strengthened: booking history now asserts an exact count of one, and two income requests now run the financial checks. The bounded rate-limit loops can repeat a request, so executed requests can exceed 120.
+The functional collection contains **122 request definitions**, including freelancer acceptance and completion. Bounded rate-limit loops can run the same definition more than once.
 
 ### Part 3 financial coverage (P3-12)
 
@@ -74,10 +74,11 @@ The successful booking uses the gig's server-side price of `800.25`. All financi
 
 | Request | What it proves |
 |---|---|
-| Booking - Create and Capture Transaction | `replayed: false`, matching transaction, and a fresh booking quota (`RateLimit-Remaining ≥ 9`). |
-| Booking - Replay Same Key Returns Original | Same `Idempotency-Key` and gig → `200`, `replayed: true`, and the **same** booking and transaction IDs. |
+| Booking - Request Gig | `replayed: false`, requested status, no payment, and a fresh booking quota (`RateLimit-Remaining ≥ 9`). |
+| Booking - Replay Same Key Returns Original | Same `Idempotency-Key` and gig → `200`, `replayed: true`, and the same booking ID. |
+| Booking - Freelancer Accepts Request / Completes Accepted Booking | Acceptance leaves the request unpaid. Completion returns the matching simulated payment. |
 | Booking - Client History / Freelancer View | Exactly one booking exists after two POSTs. |
-| Income - Freelancer Total / Year-to-Date Matches Confirmed Booking | `yearToDateIncome`, `totalIncome` and both counts equal the confirmed booking, in cents. |
+| Income - Freelancer Total / Year-to-Date Matches Confirmed Booking | `yearToDateIncome`, `totalIncome` and both counts equal the completed booking’s simulated payment, in cents. |
 | Income - Monthly Breakdown Covers Tax Year | Twelve months from `2026-03` to `2027-02` with correct labels. Monthly totals reconcile to year-to-date, months after the observation date are zero, and the booking is counted in its **South African** calendar month. |
 | Income - Tax-Year Boundaries | Tax-year label, start, end and exclusive end; `asOfDate` is today in Africa/Johannesburg and inside the window; the booking falls inside the window. |
 | Income - Illustrative Tax Recalculated | An independent SARS 2026/27 calculation in the test script reproduces `elapsedDays`, `taxYearDays`, projected annual income and illustrative tax to the cent, plus the threshold, rebate, age band and disclaimer. |

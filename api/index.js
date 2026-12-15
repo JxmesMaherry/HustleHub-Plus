@@ -68,6 +68,7 @@ app.use(
       'GET',
       'POST',
       'PUT',
+      'PATCH',
       'DELETE'
     ],
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],

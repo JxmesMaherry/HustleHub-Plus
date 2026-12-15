@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/useAuth';
+import BookingActions from '../components/bookings/BookingActions';
+import BookingProgress from '../components/bookings/BookingProgress';
 import GigsStatus from '../components/gigs/GigsStatus';
 import { formatDate, formatPrice, toSafeGigs } from '../components/gigs/gigFormat';
-import { bookingReference, toSafeBookings } from '../components/bookings/bookingFormat';
+import { bookingReference, hasRecordedPayment, toSafeBookings } from '../components/bookings/bookingFormat';
 import '../components/gigs/gigs.css';
 import '../components/bookings/bookings.css';
-
-const STATUS_LABELS = { confirmed: 'Confirmed', cancelled: 'Cancelled', unknown: 'Unknown' };
 
 export default function ClientBookingsPage() {
   const { request } = useAuth();
@@ -44,11 +44,19 @@ export default function ClientBookingsPage() {
     setAttempt((value) => value + 1);
   }
 
-  const confirmed = useMemo(
-    () => history.bookings.filter((booking) => booking.status === 'confirmed'),
+  function updateRow(updated) {
+    setHistory((current) => ({
+      ...current,
+      bookings: current.bookings.map((booking) =>
+        booking.id === updated.id ? { ...booking, ...updated } : booking)
+    }));
+  }
+
+  const settled = useMemo(
+    () => history.bookings.filter(hasRecordedPayment),
     [history.bookings]
   );
-  const totalSpent = confirmed.reduce((sum, booking) => sum + booking.amount, 0);
+  const totalSpent = settled.reduce((sum, booking) => sum + booking.amount, 0);
 
   return (
     <section className="page">
@@ -56,9 +64,13 @@ export default function ClientBookingsPage() {
         <p className="eyebrow">Client</p>
         <h1>Your bookings.</h1>
         <p className="page-description">
-          Every booking records a simulated payment. No real money is charged.
+          Track your requests and bookings. Simulated payments are recorded on completion.
         </p>
       </header>
+
+      <button type="button" className="button-secondary" onClick={retry} disabled={history.status === 'loading'}>
+        Refresh bookings
+      </button>
 
       {history.status === 'loading' && <GigsStatus tone="loading" title="Loading your bookings." />}
 
@@ -78,11 +90,11 @@ export default function ClientBookingsPage() {
         <>
           <dl className="bookings-summary">
             <div>
-              <dt>Confirmed bookings</dt>
-              <dd>{confirmed.length}</dd>
+              <dt>Bookings with recorded payment</dt>
+              <dd>{settled.length}</dd>
             </div>
             <div>
-              <dt>Total spent</dt>
+              <dt>Simulated total paid</dt>
               <dd>{formatPrice(totalSpent)}</dd>
             </div>
           </dl>
@@ -93,7 +105,7 @@ export default function ClientBookingsPage() {
               <tr>
                 <th scope="col">Service</th>
                 <th scope="col">Reference</th>
-                <th scope="col">Booked</th>
+                <th scope="col">Requested</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="num">Amount</th>
               </tr>
@@ -102,21 +114,22 @@ export default function ClientBookingsPage() {
               {history.bookings.map((booking) => (
                 <tr key={booking.id}>
                   <td data-label="Service">
-                    {booking.gig ? (
+                    {booking.gigTitle || booking.gig ? (
                       <span>
-                        <span className="booking-title">{booking.gig.title}</span>
-                        <span className="booking-sub">{booking.gig.category}</span>
+                        <span className="booking-title">{booking.gigTitle || booking.gig.title}</span>
+                        {booking.gig && <span className="booking-sub">{booking.gig.category}</span>}
                       </span>
                     ) : (
                       <span className="booking-missing">Service no longer listed</span>
                     )}
                   </td>
                   <td data-label="Reference"><span className="booking-ref">{bookingReference(booking.id)}</span></td>
-                  <td data-label="Booked">{formatDate(booking.createdAt) || '-'}</td>
+                  <td data-label="Requested">{formatDate(booking.createdAt) || '-'}</td>
                   <td data-label="Status">
-                    <span className={`booking-status booking-status-${booking.status}`}>
-                      {STATUS_LABELS[booking.status]}
-                    </span>
+                    <div className="booking-row-status">
+                      <BookingProgress booking={booking} />
+                      <BookingActions booking={booking} onUpdated={updateRow} />
+                    </div>
                   </td>
                   <td data-label="Amount" className="num">{formatPrice(booking.amount)}</td>
                 </tr>

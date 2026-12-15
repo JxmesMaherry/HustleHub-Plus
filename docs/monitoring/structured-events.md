@@ -13,7 +13,7 @@ MongoDB remains the authoritative store for bookings and simulated transactions.
 | `auth.login` | Completed `POST /api/auth/login`, including validation and limiter rejections | `success`, `failure` |
 | `auth.logout` | Completed `POST /api/auth/logout` | `success`, `failure` |
 | `booking.create` | Completed `POST /api/bookings`, including input errors and rate limits | `success`, `replayed`, `conflict`, `failure` |
-| `transaction.commit` | A new booking and its simulated transaction both committed in MongoDB | `success` |
+| `transaction.commit` | A completed booking and its simulated payment committed in MongoDB | `success` |
 | `api.error` | Central Express error handler receives an exception | `failure` |
 | `database.ready` | MongoDB connection and booking unique-index setup | `success`, `failure` |
 | `app.start` | Server listener is ready or startup fails | `success`, `failure` |
@@ -49,7 +49,7 @@ node -e "const {logEvent} = require('./api/utils/logger'); logEvent('app.start',
 
 The last command prints a single structured JSON line. Verify that all expected field names are present and that no secret values appear.
 
-With the API running, successful and failed sign-ins and bookings produce corresponding `auth.login` and `booking.create` events. `transaction.commit` occurs only for a newly committed booking/transaction pair. Full HTTP/database integration and Postman evidence are covered by the later team testing milestone.
+With the API running, successful and failed sign-ins and bookings produce corresponding `auth.login` and `booking.create` events. `transaction.commit` occurs once when booking completion commits its simulated payment. Full HTTP/database integration and Postman evidence are covered by the later team testing milestone.
 
 ## P3-08 monitoring handoff
 

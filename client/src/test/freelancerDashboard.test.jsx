@@ -68,6 +68,7 @@ function createReport(overrides = {}) {
 }
 
 const BOOKING = {
+  gig: 'g1',
   id: 'b'.repeat(24),
   amount: 1200.5,
   status: 'confirmed',
@@ -103,7 +104,7 @@ describe('freelancer finance dashboard', () => {
     expect(assumptions).toHaveTextContent('not a SARS assessment');
     expect(assumptions).toHaveTextContent('not necessarily taxable profit');
 
-    expect(await screen.findByText('Booking #BBBBBB')).toBeInTheDocument();
+    expect(await screen.findByText('HH-BBBBBBBB')).toBeInTheDocument();
     expect(callsTo(fetchMock, 'GET /api/income/me')[0].init.headers.Authorization)
       .toBe('Bearer test-token');
   });
@@ -168,7 +169,7 @@ describe('freelancer finance dashboard', () => {
     });
     renderApp('/freelancer/dashboard');
 
-    expect(await screen.findByText('Booking #BBBBBB')).toBeInTheDocument();
+    expect(await screen.findByText('HH-BBBBBBBB')).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('Income could not be loaded.');
     expect(screen.getByText('Monthly income is unavailable.')).toBeInTheDocument();
   });
