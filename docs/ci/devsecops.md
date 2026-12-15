@@ -58,15 +58,11 @@ The workflow runs automatically on:
 - Pull requests targeting `dev` or `main`.
 - Explicit manual dispatches.
 
-The existing Sonar project is configured with `dev` as its main branch and uses the Free plan. Consequently the required Sonar job runs on `dev` pushes, PRs targeting `dev`, and manual runs on `dev`. Feature pushes and `main` events run the other checks; the final summary explicitly states that Sonar is out of scope for those events. A passing feature-push run is NOT the complete Sonar-gated acceptance run: open a PR into `dev` and require its full result.
-
-The final release review must preserve this distinction. Do not describe a `main` event that skipped Sonar as a fresh Sonar analysis of `main`. Changing the Sonar project's branch/plan policy belongs to the final release configuration, not an implicit scanner override here.
-
-Fork PRs run the secret-free checks. A PR into `dev` from a fork cannot receive full sign-off: the Sonar job explicitly fails before checking out fork code or providing the token. Review the contribution and run the approved code from a trusted repository branch. Do not solve this by switching to `pull_request_target` or exposing secrets to untrusted code. Dependabot PRs may likewise need an approved trusted run because ordinary repository secrets are unavailable.
+When the repository's `SONAR_ENABLED` variable is `true`, SonarCloud is required on `main` runs and pull requests targeting `main`. Other events and repositories without the opt-in run the remaining required checks. SonarCloud refuses secret-bearing analysis of fork PRs before checkout. Review the contribution and run the approved code from a trusted repository branch if a hosted scan is required.
 
 ## Secret and database boundaries
 
-The only persistent CI secret required is `SONAR_TOKEN`, scoped to Sonar steps. API integration jobs generate their own 64-character hexadecimal JWT signing secret and administrator password. They never consume production `MONGO_URI`, the assessment administrator password, or Grafana credentials.
+The optional SonarCloud job uses the `SONAR_TOKEN` secret. The remaining jobs do not need persistent secrets. API integration jobs generate their own 64-character hexadecimal JWT signing secret and administrator password. They never consume production `MONGO_URI`, the assessment administrator password, or Grafana credentials.
 
 `integration.mjs`:
 
@@ -82,7 +78,7 @@ The only persistent CI secret required is `SONAR_TOKEN`, scoped to Sonar steps. 
 
 The seeding script independently checks the database URI, fixture marker, credential shape, database name and replica-set identity. It is not included in the API image and is not an HTTP endpoint. Passwords are passed through process environment, not command arguments or persisted Postman environments.
 
-Never run the CI fixture against Atlas. Never publish its unauthenticated MongoDB port. The ordinary Atlas-connected `hustlehub` Compose project, its TLS volume and its database are not CI targets.
+The CI fixture uses a private Docker network and separate project-scoped database and TLS volumes from local development.
 
 ## Certificate verification
 
@@ -123,9 +119,7 @@ The API health endpoint is a liveness check after database startup, not a contin
 
 ## Configure GitHub once
 
-In the repository, open Settings > Secrets and variables > Actions. Confirm that `SONAR_TOKEN` exists and is authorised to analyse the existing project `hustlehub-plus_insy7314poe` in organisation `st10257942`. Its existence and value cannot be established from a source snapshot; a real scan is the verification.
-
-Do not add the Atlas URI, normal JWT secret, assessment password or Grafana token for this pipeline. Where branch rules are available, require `CI gate` on `dev` and avoid bypassing it. Ensure repository Actions policy permits the pinned official GitHub actions and SonarSource scan action.
+Use the personal repository's branch rules to require `CI gate` on `main`. If you want the optional SonarCloud job, configure its repository variables and secret in **Settings → Secrets and variables → Actions**. Complete a real scan on the personal project before reporting a hosted SonarCloud result. [Sonar setup](../docker/local-services.md#local-sonarqube)
 
 All action references are full commit SHAs verified against upstream tags on 8 November 2026. Check out with persisted Git credentials disabled; use a read-only repository token. Node dependency caches are deliberately disabled for this first pipeline to keep trust boundaries straightforward.
 
@@ -142,7 +136,7 @@ This update changes the automation runner, not the existing collection requests,
 From the repository root, after installing all four implementation stages:
 
 ```bash
-cd ~/Documents/GitHub/INSY7314POE
+cd ~/Documents/GitHub/HustleHub-Plus
 npm --prefix api ci
 npm --prefix client ci
 npm --prefix e2e ci
@@ -169,7 +163,7 @@ The gate deliberately blocks high/critical advisories in runtime AND test/build 
 
 For an affected package, `npm --prefix <package> audit fix` can apply compatible fixes. Review its manifest/lockfile diff and rerun the regression checks. Do not use `--force`, delete the lockfile, set `continue-on-error`, or silently suppress findings. Commit dependency remediation separately. Incompatible upgrades require assessment rather than an invented version override.
 
-For the full local integration milestone, first stop the ordinary Compose stack without removing its certificate volume, and stop any native API/Vite processes occupying ports 4000 and 5173:
+For the full local integration milestone, first stop the ordinary Compose stack without removing its database and certificate volumes, and stop any native API/Vite processes occupying ports 4000 and 5173:
 
 ```bash
 docker compose down
@@ -183,7 +177,7 @@ done
 SH
 ```
 
-Every invocation builds its own stack and cleans it up. No root `.env` or Atlas IP access-list change is needed. The script is intended for macOS/Linux, matching the development machine and hosted Ubuntu runners.
+Every invocation builds its own stack and cleans it up. The runner supplies its own environment and database. The script is intended for macOS/Linux, matching the development machine and hosted Ubuntu runners.
 
 If an interrupted run leaves the disposable project behind, inspect it first:
 
@@ -197,29 +191,17 @@ Remove only that disposable project before retrying:
 docker compose --env-file /dev/null -p hustlehub-ci -f compose.yaml -f compose.ci.yaml down --volumes --remove-orphans
 ```
 
-Do not substitute the normal Atlas-connected project name into that command.
+Do not substitute the normal development project name into that command.
 
 ## First GitHub validation and PR
 
-Push all four commits together, then open the PR against `dev`. A feature push exercises the secret-free checks; the PR into `dev` additionally requires Sonar. Missing `SONAR_TOKEN`, a failed scan, an unavailable service or an audit finding must remain visible failures.
-
-Do not merge based only on a successful image build, successful artifact upload, or a green individual job. Require the complete PR run's `CI gate` to succeed. Record the tested commit and run URL for P3-19.
-
-Suggested PR title:
-
-`ci: automate full-stack tests security gates and Docker verification (P3-16)`
-
-Suggested brief description:
-
-> Adds automatic backend/frontend quality checks, isolated Docker-based Postman CLI and Playwright tests, dependency audits, and the existing Sonar quality gate. Uses disposable credentials and MongoDB fixtures, publishes safe test reports, and fails the final gate when a required check fails. Includes CI helper tests and setup/evidence documentation.
-
-Add actual local and GitHub outcomes after running them; do not paste unverified passing totals.
+Push the feature branch and open a pull request into `main`. Check the complete PR run's `CI gate` result. If SonarCloud is enabled, confirm its job and quality gate also pass.
 
 ## Prove that failure propagates
 
 The manual `failure_probe` input runs a real, intentionally failing `node:test` assertion in the backend job. It changes no application file and cannot be enabled accidentally by ordinary push or PR events. The expected result is a failed backend job and failed final `CI gate`, not a successful job labelled as a failure test.
 
-GitHub normally exposes manual dispatch after the workflow exists on the repository's default branch. After a verified normal PR run and merge, open Actions > HustleHub DevSecOps > Run workflow, select `dev`, and enable the failure probe. Capture the failed test and failed gate. Then run normally with the checkbox disabled and capture the passing result. Wait for the negative-control run to finish before starting its replacement, because same-ref manual runs cancel older runs.
+GitHub normally exposes manual dispatch after the workflow exists on the repository's default branch. After a verified normal PR run and merge, open Actions > HustleHub DevSecOps > Run workflow, select `main`, and enable the failure probe. Capture the failed test and failed gate. Then run normally with the checkbox disabled and capture the passing result. Wait for the negative-control run to finish before starting its replacement, because same-ref manual runs cancel older runs.
 
 Before the workflow is on the default branch, an alternative is a temporary feature-branch commit changing one existing assertion to a deliberately wrong expectation. Push it, capture the failing PR run, restore the exact assertion in a follow-up commit, push and require the new run to pass. Never merge the broken assertion or disable the assertion to obtain green.
 
@@ -227,7 +209,7 @@ The helper tests also execute the negative-control file in a subprocess and veri
 
 ## Completion boundary
 
-P3-16 is complete only after a real PR-to-dev run and subsequent dev run pass, the intentional failure run is recorded, and the associated documentation/evidence is updated. Local syntax and helper tests cannot validate GitHub permissions, Sonar authentication, registry availability or the live Docker stack.
+Historical P3-16 evidence records runs on the assessment repository. Use real runs on the personal repository to verify its GitHub permissions and any enabled SonarCloud integration.
 
 Known separate follow-ups remain: explicit JWT algorithm pinning from the security review, final README/architecture updates, final coordinated evidence and the release/submission review. A passing pipeline proves its implemented checks passed; it is not a claim that all possible security weaknesses are absent.
 

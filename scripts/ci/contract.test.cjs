@@ -112,12 +112,24 @@ test('all required GitHub jobs must succeed', () => {
   }
 });
 
-test('missing Sonar is never accepted where the dev gate requires it', () => {
+test('missing Sonar is never accepted when the repository requires it', () => {
   const value = jobs(); value.sonar.result = 'skipped';
   assert.equal(evaluateJobs(value, true), false);
   assert.equal(evaluateJobs(value, false), true);
   value.sonar.result = 'failure';
   assert.equal(evaluateJobs(value, false), false);
+});
+
+test('SonarCloud is opt-in and uses repository-owned settings for main', () => {
+  const condition = workflow.match(/^    if: (vars\.SONAR_ENABLED[^\n]+)$/m)?.[1];
+  assert.ok(condition);
+  assert.match(condition, /refs\/heads\/main/);
+  assert.match(condition, /github\.base_ref == 'main'/);
+  const gateCondition = workflow.split('\n').find((line) => line.includes('CI_SONAR_REQUIRED:'));
+  assert.ok(gateCondition?.includes(condition));
+  assert.match(workflow, /-Dsonar\.organization=.*vars\.SONAR_ORGANIZATION/);
+  assert.match(workflow, /-Dsonar\.projectKey=.*vars\.SONAR_PROJECT_KEY/);
+  assert.doesNotMatch(read('sonar-project.properties'), /^sonar\.organization=/m);
 });
 
 test('the manual negative-control test actually exits nonzero', () => {

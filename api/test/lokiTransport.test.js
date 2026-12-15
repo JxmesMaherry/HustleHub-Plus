@@ -67,6 +67,14 @@ test('valid Grafana settings use low-cardinality labels and bounded delivery', a
   assert.equal(transport.batcher.interval, 5000);
 });
 
+test('local Loki uses the Compose endpoint without cloud credentials', (t) => {
+  const transport = createLokiTransport({ ...VALID_ENV, LOCAL_LOKI_ENABLED: 'true' });
+  t.after(() => transport.close());
+
+  assert.equal(transport.batcher.url.href, 'http://loki:3100/loki/api/v1/push');
+  assert.equal(transport.batcher.options.basicAuth, undefined);
+});
+
 test('unreachable Grafana endpoint does not interrupt structured events', async (t) => {
   const writes = stderrWrites(t);
   const transport = createLokiTransport({ ...VALID_ENV, GRAFANA_LOKI_URL: 'https://127.0.0.1:1' });

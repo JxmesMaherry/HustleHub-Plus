@@ -10,14 +10,19 @@ try {
   if (status.set !== "rs0") throw new Error("Unexpected replica set name");
 } catch (error) {
   if (error.code !== 94) throw error;
-  rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] });
+  try {
+    rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] });
+  } catch (initError) {
+    // Another initializer may have won the race.
+    if (initError.codeName !== "AlreadyInitialized") throw initError;
+  }
 }'
 
 # The API must not connect until the replica set has a writable primary.
 for attempt in $(seq 1 60); do
   if mongosh --quiet "$uri" --eval \
     'if (!db.hello().isWritablePrimary) quit(1)' >/dev/null 2>&1; then
-    echo 'Disposable MongoDB replica set is ready.'
+    echo 'MongoDB replica set is ready.'
     exit 0
   fi
   sleep 2

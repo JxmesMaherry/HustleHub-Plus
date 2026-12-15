@@ -50,23 +50,23 @@ flowchart TB
         end
     end
 
-    DBBOUNDARY{{"Database boundary: Atlas connection"}}
-    subgraph DATA["Persistent data: MongoDB Atlas"]
-        MONGO[("hustlehub database")]
+    DBBOUNDARY{{"Database boundary: private Docker network"}}
+    subgraph DATA["Persistent data: Docker volume"]
+        MONGO[("MongoDB replica set: hustlehub")]
     end
 
-    LOGBOUNDARY{{"Log boundary: HTTPS, write-only token"}}
-    subgraph MONITOR["Monitoring: Grafana Cloud"]
+    LOGBOUNDARY{{"Log boundary: private Docker network"}}
+    subgraph MONITOR["Monitoring: optional local Grafana"]
         LOKI["Loki logs and security dashboard"]
     end
 
     subgraph PIPE["Delivery pipeline: GitHub"]
-        REPO["Repository: dev and pull requests"]
+        REPO["Repository: main and feature branches"]
         GHA["GitHub Actions: tests, audit, Docker integration"]
-        SONAR["SonarQube Cloud quality gate"]
+        SONAR["Optional SonarCloud quality gate"]
         GATE["CI gate"]
         REPO --> GHA
-        GHA --> SONAR
+        GHA -.-> SONAR
         GHA --> GATE
         SONAR --> GATE
     end
@@ -76,7 +76,7 @@ flowchart TB
     TOOLS -->|"HTTPS API requests"| HTTPS
     HTTPS --> HEADERS
     MONGOOSE --> DBBOUNDARY --> MONGO
-    LOGGER --> LOGBOUNDARY --> LOKI
+    LOGGER -.-> LOGBOUNDARY --> LOKI
 
     classDef default fill:#111111,stroke:#737373,color:#f5f5f5
     classDef boundary fill:#080808,stroke:#d4d4d4,stroke-width:2px,color:#ffffff

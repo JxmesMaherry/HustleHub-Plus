@@ -1,0 +1,47 @@
+# Add local log storage and browsing to the default application stack.
+services:
+  api:
+    environment:
+      LOCAL_LOKI_ENABLED: "true"
+    networks:
+      - monitoring
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/local-config.yaml", "-reporting.enabled=false"]
+    volumes:
+      - loki_data:/loki
+    networks:
+      - monitoring
+    healthcheck:
+      test: ["CMD", "/usr/bin/loki", "-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/hustlehub.yaml:ro
+    networks:
+      - monitoring
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  loki_data:
+  grafana_data:
+
+networks:
+  monitoring:

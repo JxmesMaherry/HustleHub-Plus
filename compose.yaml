@@ -1,12 +1,43 @@
 name: hustlehub
 
 services:
-  tls-init:
-    image: alpine:3.22
-    restart: "no"
-    entrypoint: ["/bin/sh", "/workspace/cert-init.sh"]
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "mongodb://127.0.0.1:27017/admin?directConnection=true", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+      start_period: 15s
     volumes:
-      - ./docker/cert-init.sh:/workspace/cert-init.sh:ro
+      - mongo_data:/data/db
+    tmpfs:
+      - /data/configdb
+    networks:
+      - database
+
+  mongo-init:
+    image: mongo:8.0
+    restart: "no"
+    entrypoint: ["/bin/bash", "/workspace/mongo-init.sh"]
+    volumes:
+      - ./docker/mongo-init.sh:/workspace/mongo-init.sh:ro
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - database
+
+  tls-init:
+    build:
+      context: ./docker
+      dockerfile: tls.Dockerfile
+    volumes:
       - tls_certs:/certs
 
   api:
@@ -17,6 +48,8 @@ services:
     restart: "on-failure:3"
     depends_on:
       tls-init:
+        condition: service_completed_successfully
+      mongo-init:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:4000:4000"
@@ -29,15 +62,15 @@ services:
       SSL_KEY_PATH: /app/certs/localhost-key.pem
       SSL_CERT_PATH: /app/certs/localhost-cert.pem
       HEALTHCHECK_CA_CERT_PATH: /app/certs/localhost-cert.pem
-      MONGO_URI: ${MONGO_URI:-}
+      MONGO_URI: mongodb://mongo:27017/hustlehub?replicaSet=rs0
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       BCRYPT_SALT_ROUNDS: ${BCRYPT_SALT_ROUNDS:-12}
-      GRAFANA_LOKI_URL: ${GRAFANA_LOKI_URL:-}
-      GRAFANA_LOKI_USER: ${GRAFANA_LOKI_USER:-}
-      GRAFANA_LOKI_TOKEN: ${GRAFANA_LOKI_TOKEN:-}
     volumes:
       - tls_certs:/app/certs:ro
+    networks:
+      - default
+      - database
 
   client:
     build:
@@ -54,4 +87,8 @@ services:
       - "127.0.0.1:5173:8080"
 
 volumes:
+  mongo_data:
   tls_certs:
+
+networks:
+  database:

@@ -37,7 +37,7 @@ HustleHub+ has three account roles: `client`, `freelancer` and `admin`.
 
 | Boundary | Invariant |
 |---|---|
-| Browser → API | The browser talks to the Express API over HTTPS; it never holds Atlas or JWT signing secrets |
+| Browser → API | The browser talks to the Express API over HTTPS; it never holds database credentials or JWT signing secrets |
 | Authentication | API validates JWT signatures, expiry, current database role and session version on protected requests |
 | Authorisation | Ownership and role checks run server-side, even when the React UI already hides a control |
 | Booking | Server determines owner, freelancer and price; UUID-v4 idempotency key prevents duplicate records |
@@ -62,7 +62,7 @@ client/src/context/            Auth and session state
 client/src/services/api.js     Shared API request logic
 postman/                      Functional and security request suites
 e2e/                          Browser-level tests
-compose.yaml                  Local Atlas-backed Docker stack
+compose.yaml                  Local Docker stack and persistent MongoDB replica set
 compose.ci.yaml               Disposable CI integration database
 .github/workflows/ci.yml      CI jobs and final quality gate
 scripts/ci/                   CI test orchestration and validation
@@ -101,54 +101,9 @@ When implementing fixes in a separate development conversation, provide **the co
 
 ## 6. Local execution
 
-The personal clone is independent, but it can conflict with another local HustleHub Compose stack on ports `4000` and `5173` or the fixed Compose project name `hustlehub`. Stop the older stack before starting this one.
+The normal Compose project runs a persistent MongoDB replica set on its own Docker network. Follow the [Compose setup](docs/docker/compose.md) to create a signing secret, start the app, and trust the local HTTPS certificate. The [README](README.md#option-b--native-development-servers) also gives the host API and Vite setup against the same Docker database.
 
-### Containerised stack
-
-```bash
-cd ~/Documents/GitHub/HustleHub-Plus
-cp .env.example .env
-open -e .env
-docker compose config --quiet
-docker compose up --build -d --wait
-docker compose ps api client
-```
-
-The root `.env` must contain **your own** `MONGO_URI` and `JWT_SECRET`. For local browser access:
-
-```dotenv
-CLIENT_ORIGIN=http://localhost:5173
-VITE_API_URL=https://localhost:4000
-```
-
-Confirm HTTPS using the generated **public** certificate:
-
-```bash
-mkdir -p api/certs
-docker compose cp api:/app/certs/localhost-cert.pem api/certs/compose-localhost-cert.pem
-curl --fail --cacert api/certs/compose-localhost-cert.pem https://localhost:4000/health
-curl --fail --silent --show-error -o /dev/null -w 'Frontend HTTP %{http_code}\n' http://localhost:5173/login
-```
-
-The local browser must trust that public certificate. Never disable certificate checking globally. Normal shutdown:
-
-```bash
-docker compose down
-```
-
-### Native development
-
-Use `api/.env` and `client/.env` independently from the Compose root `.env`. Start with the committed `.env.example` files, then run separate terminals:
-
-```bash
-npm --prefix api start
-```
-
-```bash
-npm --prefix client run dev
-```
-
-See [README setup](README.md#getting-started) and [Compose operations](docs/docker/compose.md).
+Other local stacks can conflict on ports 4000 and 5173. Integration suites use the separate `hustlehub-ci` project. They need the application ports free for each run.
 
 ## 7. Testing strategy
 
@@ -184,54 +139,13 @@ The CI integration suite uses disposable MongoDB with a replica set, generated c
 
 ## 8. Personal service ownership
 
-The copied project contains configuration references to infrastructure used during its initial collaborative development. **Reconfigure the following before claiming fully independent CI or hosting.**
+The [external service inventory](docs/docker/local-services.md) lists the local workflows for persistence, logging, and analysis along with the remaining download and collaboration services.
 
-### SonarQube Cloud — first priority
-
-Current configuration files:
-
-- `sonar-project.properties` — still points at an earlier, externally managed Sonar organisation/project.
-- `.github/workflows/ci.yml` — runs Sonar only for `dev` pushes and pull requests into `dev`.
-- `scripts/ci/gate.cjs` — deliberately permits Sonar to be skipped when it is outside that configured branch scope.
-- `scripts/ci/contract.test.cjs` — protects workflow and CI job invariants.
-
-**A green personal `main` run currently does not prove Sonar passed.** Resolve this in one targeted change:
-
-1. Create a SonarQube Cloud project and organisation under your own account; associate the personal GitHub repository and use `main` as the analysis branch.
-2. Generate a new personal analysis token. Add it in the personal repository under **Settings → Secrets and variables → Actions** as `SONAR_TOKEN`. Never paste the token into source or documentation.
-3. Update `sonar.organization` and `sonar.projectKey` in `sonar-project.properties`. Keep the source/test paths and LCOV report paths unless the code moves.
-4. Change the Sonar job's branch condition and `CI_SONAR_REQUIRED` logic in `.github/workflows/ci.yml` to require analysis on personal `main` pushes and PRs targeting `main`.
-5. Review the workflow/CI contract tests to match the new branch policy. Preserve the existing blocking failure behaviour and the refusal to run secret-bearing analysis on untrusted fork code.
-6. Verify a **real** analysis with both LCOV reports and a passing quality gate, followed by a passing final `CI gate` on the personal repository. Only then describe Sonar as operational for `main`.
-
-Do not reuse another person's Sonar token or revoke other people's access without permission.
-
-### MongoDB Atlas
-
-- Provision a database or cluster under your own account with least-privilege credentials.
-- Use a separate personal database; Git cloning does not copy MongoDB records, users, gigs or transactions.
-- Update ignored `.env` files, allow the correct outbound IP, and verify transactional replica-set support.
-- Migrate only data you are authorised to move; avoid importing unnecessary test users and historical records.
-
-### JWT and administrator access
-
-- Generate a fresh strong `JWT_SECRET` in the ignored root `.env` and `api/.env` as applicable.
-- Provision administrator credentials deliberately in your own database. Never allow public registration to choose `admin`.
-- An administrator password was once exposed in historical Git commits. Rotate it wherever it might still work. A new README does not erase historical Git secrets.
-
-### Grafana Cloud
-
-- Optionally create a personally controlled Loki stack and a `logs:write` access policy/token.
-- Set `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` and `GRAFANA_LOKI_TOKEN` in ignored local environments only.
-- Import `docs/monitoring/grafana-dashboard.json` if needed. Leave all three variables blank to log to stdout without cloud delivery.
-- Keep CI logging separated from actual application telemetry.
-
-### GitHub and Docker
-
-- Git pushes transfer commits and tracked files, not Actions secrets, protections, run history or external cloud resources.
-- Confirm required repository checks, branch rules and approved Actions in the personal repository.
-- `compose.yaml` uses project name `hustlehub` and host ports `4000`/`5173`. Only change these with an accompanying check of the Compose contract tests and documentation.
-- The generated self-signed localhost TLS certificate lives in a Docker volume. Trust only its public certificate locally; production hosting requires trusted TLS.
+- **Database:** Compose starts with an empty local MongoDB volume. The API can use a separately configured MongoDB replica set outside Compose when needed. Migrate existing records only with authorisation.
+- **Signing and administrator access:** Use a locally generated JWT signing secret and promote only a controlled account. Rotate the older administrator credential wherever it is still valid.
+- **Observability:** Use Docker logs or the local Grafana and Loki overlay. The optional native Grafana Cloud transport reads its credentials from the API environment.
+- **Static analysis:** Run the local SonarQube service or configure the personal repository's optional SonarCloud gate as described in the [service inventory](docs/docker/local-services.md#local-sonarqube).
+- **GitHub:** Configure repository-owned Actions variables, secrets and branch rules in GitHub. Require the passing `CI gate` for merges into `main`.
 
 ## 9. Security and release checks
 
@@ -239,8 +153,8 @@ Before sharing the repository broadly or deploying it:
 
 - [ ] Audit old commits, committed exports, screenshots and documentation for embedded credentials or private information.
 - [ ] Rotate the known historically exposed administrator credential everywhere it is still valid.
-- [ ] Replace external Sonar ownership and prove the actual `main` quality gate.
-- [ ] Use personally owned Atlas credentials and a new JWT signing secret.
+- [ ] Verify a live SonarCloud quality gate on `main` if that hosted service is enabled.
+- [ ] Use a fresh JWT signing secret and provision any deployment database under your own account.
 - [ ] Confirm role/ownership, booking idempotency and tax invariants under the current code.
 - [ ] Verify localhost development TLS and hosting-grade TLS separately.
 - [ ] Review unpinned JWT algorithm verification, browser-facing CSP, session storage exposure and in-memory rate limits before public deployment.

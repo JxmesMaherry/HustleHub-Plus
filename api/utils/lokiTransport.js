@@ -25,8 +25,12 @@ function deliveryFailure(err) {
   return ERROR_CODE_PATTERN.test(err?.code) ? ` (${err.code})` : '';
 }
 
-// Grafana Cloud shipping is opt-in; stdout remains the primary log stream.
-function createLokiTransport(env = process.env) {
+function lokiDestination(env) {
+  if (env.LOCAL_LOKI_ENABLED === 'true') {
+    // Compose keeps the credential-free Loki endpoint on a private network.
+    return { host: 'http://loki:3100', name: 'Local Loki' };
+  }
+
   const url = env.GRAFANA_LOKI_URL;
   const user = env.GRAFANA_LOKI_USER;
   const token = env.GRAFANA_LOKI_TOKEN;
@@ -38,11 +42,19 @@ function createLokiTransport(env = process.env) {
     return null;
   }
 
+  return { host, basicAuth: `${user}:${token}`, name: 'Grafana Cloud' };
+}
+
+// Log shipping is opt-in; stdout remains the primary log stream.
+function createLokiTransport(env = process.env) {
+  const destination = lokiDestination(env);
+  if (!destination) return null;
+
+  const { name, ...connection } = destination;
   let lastWarningAt = 0;
 
   return new LokiTransport({
-    host,
-    basicAuth: `${user}:${token}`,
+    ...connection,
     json: true,
     // Ship exactly the same JSON line that is written to stdout.
     format: winston.format.json(),
@@ -57,7 +69,7 @@ function createLokiTransport(env = process.env) {
       const now = Date.now();
       if (now - lastWarningAt < WARNING_INTERVAL_MS) return;
       lastWarningAt = now;
-      process.stderr.write(`Grafana Cloud log delivery failed${deliveryFailure(err)}.\n`);
+      process.stderr.write(`${name} log delivery failed${deliveryFailure(err)}.\n`);
     }
   });
 }

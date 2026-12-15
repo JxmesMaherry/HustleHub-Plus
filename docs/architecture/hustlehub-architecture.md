@@ -6,15 +6,15 @@ HustleHub+ is an implemented MERN freelance marketplace. Clients browse and
 book gigs, freelancers manage their own gigs and view bookings and income,
 and administrators inspect users and bookings and remove gigs.
 
-React, Express, Mongoose and MongoDB Atlas are implemented components. The
+React, Express, Mongoose and MongoDB are implemented components. The
 application uses persistent database records instead of the Part 1 in-memory
 user store. Payments are simulated; no card details or payment gateway are used.
 
 Part 3 adds server-side session revocation, booking replay protection, an
-illustrative tax estimate, structured logging to Grafana Cloud, non-root Docker
-images for the API and frontend, and a GitHub Actions pipeline with a SonarQube
-Cloud quality gate. The threats and controls are mapped in the
-[threat-to-control review](../security/threat-control-review.md).
+illustrative tax estimate, structured logging, non-root Docker images for the
+API and frontend, and a GitHub Actions pipeline. Local Compose runs a MongoDB
+replica set and can add Grafana and Loki for monitoring. The threats and
+controls are mapped in the [threat-to-control review](../security/threat-control-review.md).
 
 The main diagram is also available as
 [Mermaid source](hustlehub-architecture.mmd).
@@ -79,23 +79,23 @@ flowchart TB
         end
     end
 
-    DBBOUNDARY{{"Database boundary: Atlas connection"}}
-    subgraph DATA["Persistent data: MongoDB Atlas"]
-        MONGO[("hustlehub database")]
+    DBBOUNDARY{{"Database boundary: private Docker network"}}
+    subgraph DATA["Persistent data: Docker volume"]
+        MONGO[("MongoDB replica set: hustlehub")]
     end
 
-    LOGBOUNDARY{{"Log boundary: HTTPS, write-only token"}}
-    subgraph MONITOR["Monitoring: Grafana Cloud"]
+    LOGBOUNDARY{{"Log boundary: private Docker network"}}
+    subgraph MONITOR["Monitoring: optional local Grafana"]
         LOKI["Loki logs and security dashboard"]
     end
 
     subgraph PIPE["Delivery pipeline: GitHub"]
-        REPO["Repository: dev and pull requests"]
+        REPO["Repository: main and feature branches"]
         GHA["GitHub Actions: tests, audit, Docker integration"]
-        SONAR["SonarQube Cloud quality gate"]
+        SONAR["Optional SonarCloud quality gate"]
         GATE["CI gate"]
         REPO --> GHA
-        GHA --> SONAR
+        GHA -.-> SONAR
         GHA --> GATE
         SONAR --> GATE
     end
@@ -105,7 +105,7 @@ flowchart TB
     TOOLS -->|"HTTPS API requests"| HTTPS
     HTTPS --> HEADERS
     MONGOOSE --> DBBOUNDARY --> MONGO
-    LOGGER --> LOGBOUNDARY --> LOKI
+    LOGGER -.-> LOGBOUNDARY --> LOKI
 
     classDef default fill:#111111,stroke:#737373,color:#f5f5f5
     classDef boundary fill:#080808,stroke:#d4d4d4,stroke-width:2px,color:#ffffff
@@ -137,7 +137,7 @@ quality gate before changes reach `dev`.
 | Backend API | `https://localhost:4000` when `USE_HTTPS=true` |
 | Allowed browser origin | `CLIENT_ORIGIN`, normally `http://localhost:5173` |
 | Frontend API origin | `VITE_API_URL`, normally `https://localhost:4000` |
-| Database | MongoDB Atlas, database name `hustlehub` in `MONGO_URI` |
+| Database | MongoDB 8 replica set, database `hustlehub`, stored in a named Docker volume |
 | Local TLS files | Paths supplied through `SSL_KEY_PATH` and `SSL_CERT_PATH` |
 | Docker Compose | Client (Nginx) on `127.0.0.1:5173`, API on `127.0.0.1:4000`; secrets from the repository-root `.env`; certificate generated into a named volume |
 | CI stack | `compose.ci.yaml`: disposable MongoDB replica set with no published port and generated secrets |
@@ -167,7 +167,7 @@ React document. This gap is recorded as residual risk R05 in the threat review.
 | Models | `api/models/` | User, Gig, Booking and Transaction schemas, indexes and database operations through Mongoose. |
 | Database connection | `api/config/db.js` | Connects Mongoose using the server-side `MONGO_URI`. |
 | Authentication utilities | `api/utils/password.js`, `api/utils/token.js` | bcrypt password operations and JWT signing and verification. |
-| Logging | `api/utils/logger.js`, `api/utils/lokiTransport.js`, `api/middleware/requestContext.js` | Allowlisted JSON events, server request IDs and optional Grafana Cloud delivery. |
+| Logging | `api/utils/logger.js`, `api/utils/lokiTransport.js`, `api/middleware/requestContext.js` | Allowlisted JSON events, server request IDs and optional local Loki or native Grafana Cloud delivery. |
 | Containers | `api/Dockerfile`, `client/Dockerfile`, `client/nginx/`, `compose.yaml`, `compose.ci.yaml`, `docker/` | Non-root images, local certificate provisioning and the disposable CI database. |
 | Delivery pipeline | `.github/workflows/ci.yml`, `scripts/ci/`, `sonar-project.properties` | Tests, dependency audits, Docker integration suites and the blocking quality gate. |
 
@@ -180,14 +180,14 @@ React document. This gap is recorded as residual risk R05 in the threat review.
 | Request parsing | JSON body to route logic | The global 10kb limit and controlled JSON parsing run before route-specific middleware. |
 | Identity | Bearer token to authenticated identity | `protect` verifies signature and expiry, then reloads the user and requires the stored role and session version to match the token before populating `req.auth`. Missing, malformed, invalid, expired or revoked tokens receive `401`. |
 | Permission and ownership | Authenticated identity to a protected operation | `authorizeRoles` rejects the wrong role with `403`. Controllers derive ownership from verified identity and constrain database queries. |
-| Application to database | Validated queries and writes | Mongoose schemas and indexes provide a further validation layer. Atlas credentials and access configuration stay server-side. Stored user content remains untrusted when displayed. A unique `{ client, requestKey }` index and a transaction stop a replayed booking from creating duplicate financial records. |
+| Application to database | Validated queries and writes | Mongoose schemas and indexes provide a further validation layer. Database access configuration stays server-side. Stored user content remains untrusted when displayed. A unique `{ client, requestKey }` index and a transaction stop a replayed booking from creating duplicate financial records. |
 | API to browser | Account data, results and errors | Responses explicitly select safe fields. Controlled handlers prevent internal error details from reaching clients. React renders application text through JSX. |
-| API to Grafana Cloud | Structured log events | HTTPS with a token limited to `logs:write`. Only allowlisted fields leave the API; delivery is best effort. |
+| API to Loki | Structured log events | Docker network for local Loki, or HTTPS with a write-only token for the optional native cloud transport. The API sends only allowlisted events. |
 | Container to host | Published ports and the certificate volume | Both images run as non-root users, ports bind to `127.0.0.1`, and the private key stays in a volume readable only by the API user. |
 | Source code to delivery pipeline | Commits, dependencies, actions and the Sonar token | Actions pinned to commit SHAs, read-only permissions, generated CI secrets, high/critical dependency audit and a blocking quality gate. Fork pull requests never receive the Sonar token. |
 
 The database connection belongs to the backend. The frontend never receives an
-Atlas connection string or connects directly to MongoDB.
+database connection string or connects directly to MongoDB.
 
 ## Request Processing
 
@@ -338,7 +338,7 @@ sequenceDiagram
     participant R as React client
     participant A as Express API
     participant S as Mongoose session
-    participant D as MongoDB Atlas
+    participant D as MongoDB replica set
 
     R->>A: POST /api/bookings with gigId
     Note over A: Verify JWT, client role, rate limit and input
@@ -361,8 +361,7 @@ sequenceDiagram
 
 Both records use the authenticated client, the stored gig owner and the stored
 gig price. They are created in one database transaction: either both writes
-commit or neither persists. Atlas must support the transaction-capable connection
-used by Mongoose.
+commit or neither persists. The API connects to a MongoDB replica set so Mongoose can use transactions.
 
 The frontend asks for confirmation and blocks repeated clicks while submitting.
 It does not automatically retry a booking request. If the response is lost or
@@ -434,7 +433,7 @@ failures return a generic `500` response; diagnostic details remain server-side.
 | Functional API suite | `postman/postman_collection.json` | Marketplace, financial, role, ownership and error scenarios through the Postman CLI. |
 | Security suite | `postman/part3_security_collection.json` | Forged, expired and revoked tokens, isolation, idempotency misuse, safe errors and rate limits. |
 | Browser tests | `e2e/` | Playwright journeys against the real frontend and HTTPS API. |
-| Pipeline | `.github/workflows/ci.yml` | Runs all of the above, dependency audits and the SonarQube Cloud gate on every change. |
+| Pipeline | `.github/workflows/ci.yml` | Runs tests, dependency audits and integration checks. SonarCloud can be enabled for `main`. |
 
 Frontend unit tests mock API responses; the API, security and browser suites
 exercise the real API and MongoDB. Evidence is indexed in
