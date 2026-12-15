@@ -111,6 +111,7 @@ async function run() {
 
   const freelancerToken = await createAccount('Smoke Freelancer', freelancerEmail, 'freelancer');
   const clientToken = await createAccount('Smoke Client', clientEmail, 'client');
+  const otherFreelancer = await createAccount('Other Freelancer', `other-${unique}@example.test`, 'freelancer');
   console.log('PASS: isolated freelancer/client registration and login');
 
   const createdGig = await api('/api/gigs', {
@@ -128,39 +129,92 @@ async function run() {
   assert.ok(createdGig.data?.gig?.id, 'Gig creation must return an ID');
   console.log('PASS: authenticated freelancer gig creation');
 
-  const requestKey = randomUUID();
-  const firstBooking = await api('/api/bookings', {
+  const requestBooking = (requestKey = randomUUID()) => api('/api/bookings', {
     method: 'POST',
     token: clientToken,
     requestKey,
     body: { gigId: createdGig.data.gig.id }
   });
+  const transition = (id, status, token = freelancerToken) => api(`/api/bookings/${id}/status`, {
+    method: 'PATCH',
+    token,
+    body: { status }
+  });
+  const incomeForFreelancer = async () => {
+    const income = await api('/api/income/me', { token: freelancerToken });
+    assert.equal(income.status, 200);
+    return income.data;
+  };
+  const requestKey = randomUUID();
+  const firstBooking = await requestBooking(requestKey);
   assert.equal(firstBooking.status, 201, 'Booking creation failed');
   assert.equal(firstBooking.data?.booking?.amount, 123.45);
-  assert.equal(firstBooking.data?.transaction?.amount, 123.45);
-  assert.equal(firstBooking.data?.transaction?.booking, firstBooking.data?.booking?.id);
+  assert.equal(firstBooking.data.booking.status, 'requested');
+  assert.equal(firstBooking.data.transaction, null);
   assert.equal(firstBooking.data?.replayed, false);
 
-  const replay = await api('/api/bookings', {
-    method: 'POST',
-    token: clientToken,
-    requestKey,
-    body: { gigId: createdGig.data.gig.id }
-  });
+  const replay = await requestBooking(requestKey);
   assert.equal(replay.status, 200, 'Booking replay failed');
   assert.equal(replay.data?.replayed, true);
   assert.equal(replay.data?.booking?.id, firstBooking.data.booking.id);
-  assert.equal(replay.data?.transaction?.id, firstBooking.data.transaction.id);
+  assert.equal(replay.data.transaction, null);
 
   const clientBookings = await api('/api/bookings/mine', { token: clientToken });
   assert.equal(clientBookings.status, 200);
   assert.equal(clientBookings.data?.bookings?.length, 1, 'Replay must not duplicate bookings');
 
-  const income = await api('/api/income/me', { token: freelancerToken });
-  assert.equal(income.status, 200);
-  assert.equal(income.data?.totalIncome, 123.45);
-  assert.equal(income.data?.transactionCount, 1);
-  console.log('PASS: atomic booking/transaction, idempotent replay and freelancer income');
+  const bookingId = firstBooking.data.booking.id;
+  const freelancerView = await api(`/api/bookings/${bookingId}`, { token: freelancerToken });
+  assert.equal(freelancerView.status, 200);
+  assert.deepEqual(freelancerView.data.booking.availableStatuses, ['accepted', 'declined']);
+  assert.equal((await api(`/api/bookings/${bookingId}`, { token: otherFreelancer })).status, 404);
+  assert.equal((await incomeForFreelancer()).transactionCount, 0);
+  assert.equal((await transition(bookingId, 'accepted', clientToken)).status, 403);
+  assert.equal((await transition(bookingId, 'accepted', otherFreelancer)).status, 404);
+  assert.equal((await transition(bookingId, 'completed')).status, 409);
+
+  const accepted = await transition(bookingId, 'accepted');
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.data.booking.status, 'accepted');
+  assert.equal(accepted.data.transaction, null);
+  assert.equal((await incomeForFreelancer()).totalIncome, 0);
+
+  const completed = await Promise.all([
+    transition(bookingId, 'completed'),
+    transition(bookingId, 'completed')
+  ]);
+  for (const result of completed) {
+    assert.equal(result.status, 200);
+    assert.equal(result.data.booking.status, 'completed');
+    assert.deepEqual(result.data.booking.statusHistory.map(({ status }) => status), ['requested', 'accepted', 'completed']);
+    assert.equal(result.data.transaction.booking, bookingId);
+    assert.equal(result.data.transaction.amount, 123.45);
+    assert.equal(result.data.transaction.id, completed[0].data.transaction.id);
+  }
+  assert.equal((await transition(bookingId, 'cancelled', clientToken)).status, 409);
+  const clientView = await api(`/api/bookings/${bookingId}`, { token: clientToken });
+  assert.equal(clientView.data.booking.status, 'completed');
+  assert.deepEqual(clientView.data.booking.availableStatuses, []);
+  assert.equal((await requestBooking(requestKey)).data.transaction.id, completed[0].data.transaction.id);
+
+  const declinedId = (await requestBooking()).data.booking.id;
+  assert.equal((await transition(declinedId, 'declined')).data.booking.status, 'declined');
+  assert.equal((await transition(declinedId, 'accepted')).status, 409);
+
+  const withdrawnId = (await requestBooking()).data.booking.id;
+  const withdrawn = await transition(withdrawnId, 'cancelled', clientToken);
+  assert.equal(withdrawn.data.booking.status, 'cancelled');
+  assert.equal(withdrawn.data.booking.statusHistory.at(-1).by, 'client');
+
+  const cancelledId = (await requestBooking()).data.booking.id;
+  assert.equal((await transition(cancelledId, 'accepted')).status, 200);
+  assert.equal((await transition(cancelledId, 'cancelled')).data.booking.status, 'cancelled');
+  assert.equal((await transition(cancelledId, 'completed')).status, 409);
+
+  const income = await incomeForFreelancer();
+  assert.equal(income.totalIncome, 123.45);
+  assert.equal(income.transactionCount, 1);
+  console.log('PASS: booking ownership, lifecycle transitions, idempotent completion and freelancer income');
   console.log('P3-11 disposable Compose integration smoke test: PASSED');
 }
 

@@ -2,11 +2,11 @@
 
 **Secure freelance marketplace · React · Express · MongoDB · DevSecOps**
 
-HustleHub+ is a full-stack freelance marketplace where freelancers publish services, clients book them, and administrators oversee marketplace activity. The platform combines role-based access control, transactional booking records, financial reporting, security-focused API design, and an automated engineering pipeline.
+HustleHub+ is a full-stack freelance marketplace where clients request services, freelancers manage bookings through completion, and administrators oversee marketplace activity. The platform combines role-based access control, transactional booking records, financial reporting, security-focused API design, and an automated engineering pipeline.
 
 The project began as a **collaborative group project** and is being continued as an independent portfolio and development project. The original collaboration remains represented in the Git history. This repository documents the working system, its engineering decisions, and the next steps toward a more mature product.
 
-**Current scope:** Bookings record *simulated* payments, not real transfers of money. Income figures are based on those confirmed simulated transactions. The South African tax estimate is illustrative, uses the 2026/27 tax tables, and is not financial or tax advice.
+**Current scope.** Completed bookings record *simulated* payments. Earnings use those confirmed simulated transactions. The South African tax estimate is illustrative and uses the 2026/27 tax tables.
 
 **[Application demonstration](https://youtu.be/Xdnxl5pdQgw)** · **[Engineering playbook](HUSTLEHUB_PLAYBOOK.md)** · **[Architecture](docs/architecture/hustlehub-architecture.md)** · **[Security review](docs/security/threat-control-review.md)**
 
@@ -15,17 +15,25 @@ The project began as a **collaborative group project** and is being continued as
 | User | Capabilities | Server-side restrictions |
 |---|---|---|
 | Visitor | Browse active gigs; register and sign in | No booking, income, management, or administration access |
-| Client | Search listings, confirm bookings, review booking history | Cannot manage gigs or access other clients' records |
-| Freelancer | Publish, edit, activate, deactivate, and delete their gigs; review bookings and income | Cannot edit another freelancer's gigs or view another freelancer's income |
+| Client | Search listings, request bookings, withdraw requests, cancel accepted bookings and track activity | Can only view or act on their own bookings |
+| Freelancer | Manage gigs, accept or decline requests, complete or cancel accepted bookings, and review income | Can only manage their own gigs and bookings |
 | Administrator | Review users and bookings; remove gigs | Verified administrator role required; registration cannot assign this role |
 
 ### Marketplace workflow
 
 1. A freelancer registers and publishes a gig with a server-validated price.
-2. A client browses listings and confirms a booking.
-3. The API creates the booking and matching simulated transaction inside one MongoDB transaction.
-4. The client can see the confirmed booking in their history.
-5. The freelancer sees confirmed income, a monthly breakdown, and an illustrative tax projection.
+2. A client requests the gig. The booking starts as **Requested** and retains the agreed price.
+3. The freelancer accepts or declines the request. The client can withdraw it while it is pending.
+4. The freelancer marks accepted work complete, or either party cancels it. Both dashboards show the status and dated activity.
+5. Completion records the simulated payment and updates freelancer income. Declined and cancelled bookings generate no income.
+
+| Current status | Available transitions |
+|---|---|
+| Requested | Freelancer accepts or declines. Client withdraws, which marks it cancelled. |
+| Accepted | Freelancer completes. Either participant cancels. |
+| Completed, declined, or cancelled | Final status. Both participants can still read the booking. |
+
+Earlier bookings marked **Confirmed** remain readable as settled records and continue to count toward existing income.
 
 ### Application previews
 
@@ -66,10 +74,10 @@ See [session revocation](docs/security/session-revocation.md) and the [security 
 ### Booking integrity and transaction records
 
 - Booking requests require an `Idempotency-Key` containing a UUID v4.
-- Retrying the same key and gig returns the original result (`200`, `replayed: true`) instead of charging or recording twice.
+- Retrying the same key and gig returns the same booking ID and its current status (`200`, `replayed: true`).
 - Reusing a key for a different gig is rejected with `409 Conflict`.
-- A database unique index and MongoDB session transaction preserve booking/transaction consistency.
-- The amount and ownership are derived on the server from the authenticated user and the stored gig; client-supplied amounts are not trusted.
+- Completion updates the booking and inserts one simulated transaction in the same MongoDB session. A repeated completion returns the existing payment.
+- The server derives ownership, snapshots the listing title and price, and checks every status change against the current status and authenticated role.
 
 Payments are simulated; there is no real payment gateway. See [booking replay protection](docs/security/booking-idempotency.md).
 
@@ -141,7 +149,7 @@ With Docker running, Compose 2.24.4 or newer, and port 5180 free, run this from 
 ./scripts/demo.sh --seed
 ```
 
-Open [the demo](http://localhost:5180). The command prints sign-ins for the client, freelancer and administrator and creates three sample gigs. Sign in as the client to book a sample gig, then switch to the freelancer to see the simulated income. Run `./scripts/demo.sh` without `--seed` for an empty first launch. Later seeded launches fill in missing samples and preserve existing records.
+Open [the demo](http://localhost:5180). The command prints sign-ins for the client, freelancer and administrator and creates three sample gigs. Sign in as the client and request a sample gig. Switch to the freelancer, open **Dashboard**, and accept and complete the request to see the simulated income. The client can refresh **My bookings** to see the outcome. Run `./scripts/demo.sh` without `--seed` for an empty first launch. Later seeded launches fill in missing samples and preserve existing records.
 
 The demo generates its signing secret and credentials inside Docker. The browser connects on loopback, and Nginx verifies HTTPS to the API inside Docker. The first build downloads images and dependencies. Stop the demo with `./scripts/demo.sh --stop`. It keeps its own database volume so your demo data survives a restart. [Demo and development stacks](docs/docker/compose.md#portfolio-demo)
 
@@ -263,16 +271,17 @@ All API routes use `https://localhost:4000` by default.
 | `POST` | `/api/gigs` | Freelancer | Publish a gig |
 | `PUT` | `/api/gigs/:id` | Owning freelancer | Edit a gig |
 | `DELETE` | `/api/gigs/:id` | Owning freelancer | Remove a gig |
-| `POST` | `/api/bookings` | Client | Book a gig and record simulated transaction |
+| `POST` | `/api/bookings` | Client | Create a booking request |
 | `GET` | `/api/bookings/mine` | Client | Read own booking history |
 | `GET` | `/api/bookings/freelancer` | Freelancer | Read bookings received |
-| `GET` | `/api/bookings/:id` | Owning client | Read one booking |
+| `GET` | `/api/bookings/:id` | Booking participants | Read one booking and its activity |
+| `PATCH` | `/api/bookings/:id/status` | Booking participants with permission for the action | Accept, decline, complete, or cancel |
 | `GET` | `/api/income/me` | Freelancer | Income, monthly reporting, illustrative tax |
 | `GET` | `/api/admin/users` | Administrator | Safe user listing |
 | `GET` | `/api/admin/bookings` | Administrator | Platform booking view |
 | `DELETE` | `/api/admin/gigs/:id` | Administrator | Moderate a gig |
 
-Protected endpoints require `Authorization: Bearer <token>`. Booking creation also requires `Idempotency-Key: <uuid-v4>` and a JSON body containing the selected `gigId`. See [Postman tests](postman/README.md) and [income response contract](docs/finance/income-api-contract.md) for full request/response verification.
+Protected endpoints require `Authorization: Bearer <token>`. Booking creation also requires `Idempotency-Key: <uuid-v4>` and a JSON body containing the selected `gigId`. A status update takes a body such as `{"status":"accepted"}`. Booking responses include `statusHistory` and the caller's `availableStatuses`. See [Postman tests](postman/README.md) and [income response contract](docs/finance/income-api-contract.md).
 
 ## Tests and DevSecOps
 
@@ -297,6 +306,8 @@ npm --prefix client run build
 - [Docker integration guide](docs/docker/compose.md)
 
 ### CI workflow
+
+The default development branch is `dev`. Start feature branches from `origin/dev` and target `dev` in pull requests.
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) defines independent jobs for configuration contracts, backend coverage, frontend tests/lint/build, dependency audits, five isolated Docker integration suites, and SonarQube Cloud analysis. A final `CI gate` evaluates the required results and fails when an essential check fails.
 

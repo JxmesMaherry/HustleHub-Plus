@@ -129,20 +129,20 @@ describe('client booking', () => {
       'POST /api/bookings': {
         status: 201,
         body: {
-          booking: { id: 'b'.repeat(24), gig: 'g1', amount: 450, status: 'confirmed' },
-          transaction: { id: 't1' }
+          booking: { id: 'b'.repeat(24), gig: 'g1', amount: 450, status: 'requested' },
+          transaction: null
         }
       }
     });
     renderApp('/gigs');
 
     const card = (await screen.findByRole('heading', { name: 'Logo design' })).closest('article');
-    await user.click(within(card).getByRole('button', { name: 'Book this gig' }));
+    await user.click(within(card).getByRole('button', { name: 'Request this gig' }));
     expect(callsTo(fetchMock, 'POST /api/bookings')).toHaveLength(0);
 
-    await user.click(within(card).getByRole('button', { name: 'Confirm booking' }));
+    await user.click(within(card).getByRole('button', { name: 'Send request' }));
 
-    expect(await within(card).findByText('Booking confirmed.')).toBeInTheDocument();
+    expect(await within(card).findByText('Booking requested.')).toBeInTheDocument();
     const [post] = callsTo(fetchMock, 'POST /api/bookings');
     expect(post.body).toEqual({ gigId: 'g1' });
     expect(post.init.headers.Authorization).toBe('Bearer test-token');

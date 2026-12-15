@@ -46,7 +46,15 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
-.booking-status-confirmed { border-color: #f5f5f5; }
+.booking-status-confirmed, .booking-status-completed { border-color: #f5f5f5; }
+.booking-progress, .booking-row-status, .booking-actions { display: grid; justify-items: start; gap: 0.5rem; }
+.booking-progress details { color: var(--muted); font-size: 0.8125rem; }
+.booking-progress summary { cursor: pointer; }
+.booking-progress ol { padding-inline-start: 1.25rem; }
+.booking-progress time { display: block; margin-bottom: 0.4rem; }
+.booking-actions p { margin: 0; font-size: 0.8125rem; }
+.freelancer-dashboard .fd-booking { flex-wrap: wrap; }
+.freelancer-dashboard .booking-actions { flex-basis: 100%; }
 
 /* Rows become labelled stacks on narrow screens. */
 @media (max-width: 720px) {

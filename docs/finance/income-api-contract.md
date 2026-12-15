@@ -21,7 +21,7 @@ The `taxYear.asOfDate` and the tax estimator's `asOfDate` must refer to the same
 
 ## MongoDB source of truth
 
-`Transaction` is the financial source. Both aggregations match the authenticated `freelancer` and `status: 'confirmed'`.
+`Transaction` is the financial source. Both aggregations match the authenticated `freelancer` and `status: 'confirmed'`. New payments enter the report at the completion timestamp. Requests, accepted work, declined requests and cancellations do not create income records. Earlier confirmed bookings keep their existing income and transaction date.
 
 - Lifetime aggregate covers all confirmed transactions, preserving the original API contract.
 - Year-to-date aggregate filters the immutable `createdAt` timestamp using a lower inclusive / upper exclusive date window. All boundaries are South African local midnights (UTC+02:00 for the supported year).

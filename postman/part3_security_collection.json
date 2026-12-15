@@ -1696,6 +1696,88 @@
               "response": []
             },
             {
+              "name": "Isolation - Freelancer A Accepts Request",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{sec.authz}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{sec.body}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{sec.baseUrl}}/api/bookings/{{sec.aBookingId}}/status",
+                  "host": [
+                    "{{sec.baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "bookings",
+                    "{{sec.aBookingId}}",
+                    "status"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Isolation - Freelancer A Completes Booking",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{sec.authz}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{sec.body}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{sec.baseUrl}}/api/bookings/{{sec.aBookingId}}/status",
+                  "host": [
+                    "{{sec.baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "bookings",
+                    "{{sec.aBookingId}}",
+                    "status"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Isolation - Client B Cannot Read Client A Booking",
               "request": {
                 "auth": {
@@ -2146,6 +2228,88 @@
                   "path": [
                     "api",
                     "bookings"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Idempotency - Freelancer A Accepts Request",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{sec.authz}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{sec.body}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{sec.baseUrl}}/api/bookings/{{sec.bBookingId}}/status",
+                  "host": [
+                    "{{sec.baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "bookings",
+                    "{{sec.bBookingId}}",
+                    "status"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Idempotency - Freelancer A Completes Booking",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{sec.authz}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{{sec.body}}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{sec.baseUrl}}/api/bookings/{{sec.bBookingId}}/status",
+                  "host": [
+                    "{{sec.baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "bookings",
+                    "{{sec.bBookingId}}",
+                    "status"
                   ]
                 }
               },
@@ -3923,6 +4087,8 @@
           "  \"Role - Admin Lists Users With Safe Fields\": {\"status\":200,\"check\":\"users\",\"auth\":\"admin\",\"after\":\"03\",\"done\":\"04\"},",
           "  \"Isolation - Client A Books G1\": {\"status\":201,\"check\":\"booking\",\"created\":\"a\",\"fresh\":true,\"gig\":\"g1\",\"client\":\"clientA\",\"auth\":\"clientA\",\"key\":\"request\",\"body\":{\"gigId\":\"{{sec.g1Id}}\"},\"after\":\"04\"},",
           "  \"Isolation - Client A Reads Own Booking\": {\"status\":200,\"check\":\"booking\",\"get\":\"a\",\"gig\":\"g1\",\"client\":\"clientA\",\"auth\":\"clientA\",\"after\":\"04\"},",
+          "  \"Isolation - Freelancer A Accepts Request\": {\"status\":200,\"check\":\"booking\",\"get\":\"a\",\"setStatus\":\"accepted\",\"gig\":\"g1\",\"client\":\"clientA\",\"auth\":\"freelancerA\",\"body\":{\"status\":\"accepted\"},\"after\":\"04\"},",
+          "  \"Isolation - Freelancer A Completes Booking\": {\"status\":200,\"check\":\"booking\",\"get\":\"a\",\"setStatus\":\"completed\",\"gig\":\"g1\",\"client\":\"clientA\",\"auth\":\"freelancerA\",\"body\":{\"status\":\"completed\"},\"after\":\"04\"},",
           "  \"Isolation - Client B Cannot Read Client A Booking\": {\"status\":404,\"error\":\"Booking not found\",\"auth\":\"clientB\",\"after\":\"04\"},",
           "  \"Isolation - Client B History Excludes Client A\": {\"status\":200,\"check\":\"bookings\",\"ownerField\":\"client\",\"account\":\"clientB\",\"count\":0,\"auth\":\"clientB\",\"after\":\"04\"},",
           "  \"Isolation - Freelancer A Sees Own Sale\": {\"status\":200,\"check\":\"bookings\",\"ownerField\":\"freelancer\",\"account\":\"freelancerA\",\"count\":1,\"includes\":[\"a\"],\"auth\":\"freelancerA\",\"after\":\"04\"},",
@@ -3937,6 +4103,8 @@
           "  \"Idempotency - Uppercase Key Normalised To Replay\": {\"status\":200,\"check\":\"booking\",\"replayOf\":\"a\",\"gig\":\"g1\",\"client\":\"clientA\",\"auth\":\"clientA\",\"key\":\"upper\",\"body\":{\"gigId\":\"{{sec.g1Id}}\"},\"after\":\"05\"},",
           "  \"Idempotency - Same Key Different Gig Conflicts\": {\"status\":409,\"error\":\"Idempotency-Key has already been used for a different booking\",\"auth\":\"clientA\",\"key\":\"request\",\"body\":{\"gigId\":\"{{sec.g2Id}}\"},\"after\":\"05\"},",
           "  \"Idempotency - Key Scoped Per Client\": {\"status\":201,\"check\":\"booking\",\"created\":\"b\",\"distinctFrom\":\"a\",\"gig\":\"g1\",\"client\":\"clientB\",\"auth\":\"clientB\",\"key\":\"request\",\"body\":{\"gigId\":\"{{sec.g1Id}}\"},\"after\":\"05\"},",
+          "  \"Idempotency - Freelancer A Accepts Request\": {\"status\":200,\"check\":\"booking\",\"get\":\"b\",\"setStatus\":\"accepted\",\"gig\":\"g1\",\"client\":\"clientB\",\"auth\":\"freelancerA\",\"body\":{\"status\":\"accepted\"},\"after\":\"05\"},",
+          "  \"Idempotency - Freelancer A Completes Booking\": {\"status\":200,\"check\":\"booking\",\"get\":\"b\",\"setStatus\":\"completed\",\"gig\":\"g1\",\"client\":\"clientB\",\"auth\":\"freelancerA\",\"body\":{\"status\":\"completed\"},\"after\":\"05\"},",
           "  \"Idempotency - Missing Key Rejected\": {\"status\":400,\"error\":\"A valid UUID v4 Idempotency-Key header is required\",\"auth\":\"clientA\",\"body\":{\"gigId\":\"{{sec.g2Id}}\"},\"after\":\"05\"},",
           "  \"Idempotency - Non-v4 UUID Key Rejected\": {\"status\":400,\"error\":\"A valid UUID v4 Idempotency-Key header is required\",\"auth\":\"clientA\",\"key\":\"v1\",\"body\":{\"gigId\":\"{{sec.g2Id}}\"},\"after\":\"05\"},",
           "  \"Idempotency - Key In Body Rejected\": {\"status\":400,\"error\":\"Booking request contains unsupported fields\",\"auth\":\"clientA\",\"body\":{\"gigId\":\"{{sec.g2Id}}\",\"idempotencyKey\":\"{{sec.requestKey}}\"},\"after\":\"05\"},",
@@ -4317,16 +4485,18 @@
           "",
           "          id(booking.id);",
           "          pm.expect(Object.keys(booking).sort()).to.eql([",
-          "            'amount', 'client', 'createdAt', 'freelancer',",
-          "            'gig', 'id', 'status', 'updatedAt'",
+          "            'amount', 'availableStatuses', 'client', 'createdAt', 'freelancer',",
+          "            'gig', 'gigTitle', 'id', 'status', 'statusHistory', 'updatedAt'",
           "          ]);",
           "          pm.expect(booking.gig).to.eql(get(s.gig + 'Id'));",
           "          pm.expect(booking.client).to.eql(get(s.client + 'Id'));",
           "          pm.expect(booking.freelancer).to.eql(get('freelancerAId'));",
           "          pm.expect(booking.amount).to.eql(Number(get(s.gig + 'Price')));",
-          "          pm.expect(booking.status).to.eql('confirmed');",
+          "          const ref = s.created || s.replayOf || s.get;",
+          "          const expectedStatus = s.setStatus || get(ref + 'Status') || 'requested';",
+          "          pm.expect(booking.status).to.eql(expectedStatus);",
           "",
-          "          if (s.created || s.replayOf) {",
+          "          if ((s.setStatus || s.replayOf) && expectedStatus === 'completed') {",
           "            const transaction = body.transaction;",
           "",
           "            id(transaction.id);",
@@ -4339,11 +4509,14 @@
           "            pm.expect(transaction.freelancer).to.eql(booking.freelancer);",
           "            pm.expect(transaction.amount).to.eql(booking.amount);",
           "            pm.expect(transaction.status).to.eql('confirmed');",
+          "            if (s.setStatus) save(ref + 'TransactionId', transaction.id);",
+          "          } else if (s.setStatus || s.created || s.replayOf) {",
+          "            pm.expect(body.transaction).to.eql(null);",
           "          }",
           "",
           "          if (s.created) {",
           "            pm.expect(body.replayed).to.eql(false);",
-          "            pm.expect(body.message).to.eql('Booking confirmed and simulated transaction recorded');",
+          "            pm.expect(body.message).to.eql('Booking request submitted');",
           "",
           "            if (s.fresh) {",
           "              pm.expect(header('RateLimit-Remaining'), 'Start a fresh API process: the booking allowance is already partly used')",
@@ -4352,20 +4525,22 @@
           "",
           "            if (s.distinctFrom) {",
           "              pm.expect(booking.id).to.not.eql(get(s.distinctFrom + 'BookingId'));",
-          "              pm.expect(body.transaction.id).to.not.eql(get(s.distinctFrom + 'TransactionId'));",
           "            }",
           "",
           "            save(s.created + 'BookingId', booking.id);",
-          "            save(s.created + 'TransactionId', body.transaction.id);",
+          "            save(ref + 'Status', booking.status);",
           "            save(s.created + 'CreatedAt', booking.createdAt);",
           "          } else if (s.replayOf) {",
           "            pm.expect(body.replayed).to.eql(true);",
-          "            pm.expect(body.message).to.eql('Booking already confirmed for this request');",
+          "            pm.expect(body.message).to.eql('Booking request already exists');",
           "            pm.expect(booking.id, 'Replay must return the original booking').to.eql(get(s.replayOf + 'BookingId'));",
-          "            pm.expect(body.transaction.id, 'Replay must return the original transaction').to.eql(get(s.replayOf + 'TransactionId'));",
+          "            if (expectedStatus === 'completed') {",
+          "              pm.expect(body.transaction.id, 'Replay returns the original payment').to.eql(get(ref + 'TransactionId'));",
+          "            }",
           "            pm.expect(booking.createdAt).to.eql(get(s.replayOf + 'CreatedAt'));",
           "          } else {",
           "            pm.expect(booking.id).to.eql(get(s.get + 'BookingId'));",
+          "            if (s.setStatus) save(ref + 'Status', booking.status);",
           "          }",
           "",
           "          break;",

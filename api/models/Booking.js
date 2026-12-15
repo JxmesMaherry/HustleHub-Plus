@@ -1,9 +1,20 @@
 const mongoose = require('mongoose');
 
 const BOOKING_STATUSES = [
+  'requested',
+  'accepted',
+  'declined',
+  'completed',
+  // Earlier bookings already recorded their simulated payment at creation.
   'confirmed',
   'cancelled'
 ];
+
+const statusEventSchema = new mongoose.Schema({
+  status: { type: String, required: true, enum: BOOKING_STATUSES },
+  at: { type: Date, required: true },
+  by: { type: String, required: true, enum: ['client', 'freelancer'] }
+}, { _id: false });
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -30,12 +41,18 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       min: 0.01
     },
+    gigTitle: {
+      type: String,
+      immutable: true,
+      maxlength: 100
+    },
     status: {
       type: String,
       required: true,
       enum: BOOKING_STATUSES,
-      default: 'confirmed'
+      default: 'requested'
     },
+    statusHistory: { type: [statusEventSchema], default: undefined },
     requestKey: {
       type: String,
       immutable: true,

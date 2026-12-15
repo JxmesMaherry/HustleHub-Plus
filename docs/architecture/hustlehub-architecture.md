@@ -240,14 +240,15 @@ application data and reset when the API process restarts.
 | `PUT /api/gigs/:id`, `DELETE /api/gigs/:id` | Freelancer | Query includes both gig ID and authenticated freelancer ID. |
 | `POST /api/bookings` | Client | Client comes from the JWT; freelancer and price come from the active gig. A UUID v4 `Idempotency-Key` is required; a replay returns the original booking. |
 | `GET /api/bookings/mine` | Client | Query is restricted to the authenticated client. |
-| `GET /api/bookings/:id` | Client | Query includes booking ID and authenticated client ID. |
+| `GET /api/bookings/:id` | Booking participant | Query includes the booking ID and the caller’s ID in their authenticated role. |
+| `PATCH /api/bookings/:id/status` | Booking participant with permission for the action | Checks the caller’s role, booking ownership, and current status before changing the booking. |
 | `GET /api/bookings/freelancer` | Freelancer | Query is restricted to the authenticated freelancer. |
 | `GET /api/income/me` | Freelancer | Aggregates only that freelancer's confirmed transactions, including year-to-date income and the illustrative tax estimate. |
 | `GET /api/admin/users` | Admin | Returns explicitly selected safe account fields. |
 | `GET /api/admin/bookings` | Admin | Returns platform booking records. |
 | `DELETE /api/admin/gigs/:id` | Admin | May remove a gig regardless of owner. |
 
-Cross-owner gig modification and client booking lookup return `404`, using the
+Cross-owner gig modification and booking lookup return `404`, using the
 same response as a missing record. Administrator gig deletion is an explicitly
 authorised exception to freelancer ownership restrictions. Public registration
 cannot create an administrator account.
@@ -266,7 +267,7 @@ erDiagram
     User ||--o{ Transaction : "linked as client"
     User ||--o{ Transaction : "earns as freelancer"
     Gig ||--o{ Booking : "booked service"
-    Booking ||--|| Transaction : "simulated payment"
+    Booking ||--o| Transaction : "simulated payment"
 
     User {
         ObjectId _id PK
@@ -293,10 +294,12 @@ erDiagram
     Booking {
         ObjectId _id PK
         ObjectId gig FK
+        string gigTitle
         ObjectId client FK
         ObjectId freelancer FK
         number amount
         string status
+        array statusHistory
         datetime createdAt
         datetime updatedAt
     }
@@ -315,8 +318,7 @@ erDiagram
 `User.role` is `client`, `freelancer` or `admin`. Email is unique, and
 `passwordHash` is excluded from ordinary queries. `Transaction.booking` is
 unique so a booking cannot have multiple transaction records with that reference.
-The one-to-one booking/transaction relationship is established by the creation
-workflow, not by a MongoDB foreign-key constraint.
+The API creates at most one transaction per booking, when the freelancer completes accepted work.
 
 Gig prices and booking amounts use JavaScript/Mongoose numbers. The API gig
 validator accepts prices of at least `0.01`, with up to two decimal places and
@@ -325,49 +327,38 @@ the price at booking time; later gig edits do not change historical amounts.
 
 Removing a gig does not delete its bookings or transactions. A historical
 booking can therefore retain a reference to a gig that is no longer available.
-The client history screen provides fallback text for unavailable gig details.
+New records keep the listing title and price so both participants can still identify the booking after a listing is removed.
 
 ### Booking and Transaction Consistency
 
-The following sequence assumes that the requested active gig exists. A missing
-or inactive gig returns `404` without creating a booking or transaction.
+The request pipeline validates an active gig and stores its title, price, and owner with a `requested` booking. A partially indexed, per-client request key prevents duplicate bookings. Requests can be accepted, declined, or withdrawn by the roles in the [booking lifecycle](../../README.md#marketplace-workflow).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant R as React client
+    participant C as Client
+    participant F as Freelancer
     participant A as Express API
-    participant S as Mongoose session
     participant D as MongoDB replica set
 
-    R->>A: POST /api/bookings with gigId
-    Note over A: Verify JWT, client role, rate limit and input
-    A->>S: Run session.withTransaction
-    S->>D: Read active gig within the session
-    D-->>S: Stored freelancer and price
-    S->>D: Create Booking, then Transaction
-
-    alt Both writes succeed
-        S->>D: Commit transaction
-        D-->>S: Commit acknowledged
-        S-->>A: Matching booking and transaction
-        A-->>R: 201 with booking and transaction
-    else A database operation fails
-        S->>D: Abort transaction
-        S-->>A: Forward failure
-        A-->>R: Controlled error response
+    C->>A: POST /api/bookings with gig ID and request key
+    A->>D: Snapshot gig and create requested booking
+    A-->>C: 201 with booking
+    F->>A: PATCH status to accepted
+    A->>D: Verify ownership and update requested booking
+    A-->>F: Accepted booking
+    F->>A: PATCH status to completed
+    A->>D: Complete accepted booking and insert simulated payment
+    alt Committed
+        A-->>F: Completed booking and payment
+        C->>A: Read booking history
+        A-->>C: Completed booking with activity
+    else Write failed
+        A-->>F: Error while booking remains accepted
     end
 ```
 
-Both records use the authenticated client, the stored gig owner and the stored
-gig price. They are created in one database transaction: either both writes
-commit or neither persists. The API connects to a MongoDB replica set so Mongoose can use transactions.
-
-The frontend asks for confirmation and blocks repeated clicks while submitting.
-It does not automatically retry a booking request. If the response is lost or
-cannot be verified, it directs the client to booking history before another
-attempt. Atomic database writes do not by themselves make repeated requests
-idempotent.
+The API inserts the simulated payment in the same MongoDB transaction as the completion update. The unique transaction index and terminal status prevent duplicate income when completion is repeated.
 
 ### Derived Freelancer Income
 
@@ -377,9 +368,7 @@ collection. `GET /api/income/me` matches the authenticated freelancer and
 `transactionCount`. The returned total is rounded to two decimal places; no
 matching transactions produce a total and count of zero.
 
-Booking and transaction schemas also recognise `cancelled`, but the current
-routes do not provide a cancellation workflow. Simulated income is not an
-external payment settlement or a tax calculation.
+The API records new income when work is completed. It preserves the amount and date of previously confirmed transactions. The income report represents simulated marketplace activity.
 
 ## Frontend and Backend Security Responsibilities
 

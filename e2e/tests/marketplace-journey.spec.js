@@ -75,7 +75,7 @@ test('freelancer registers, signs in and publishes a gig', async ({ page }) => {
   expect(token, 'JWT kept in sessionStorage').toMatch(/^[\w-]+\.[\w-]+\.[\w-]+$/);
 });
 
-test('client finds the gig, confirms a booking and sees it in history', async ({ page }) => {
+test('client finds the gig, requests a booking and sees it in history', async ({ page }) => {
   await signIn(page, client);
   await expect(page).toHaveURL(/\/gigs$/);
 
@@ -83,47 +83,63 @@ test('client finds the gig, confirms a booking and sees it in history', async ({
   const card = page.locator('.gig-card').filter({ hasText: gig.title });
   await expect(card).toHaveCount(1);
 
-  await card.getByRole('button', { name: 'Book this gig' }).click();
-  const confirm = card.getByRole('group', { name: `Confirm booking ${gig.title}` });
-  await expect(confirm).toContainText('Payment is simulated');
+  await card.getByRole('button', { name: 'Request this gig' }).click();
+  const confirm = card.getByRole('group', { name: `Request booking ${gig.title}` });
+  await expect(confirm).toContainText('Simulated payment is recorded on completion.');
   await expect(normalise(await confirm.innerText())).toContain(formatZar(gig.price));
   await evidenceShot(page, '02-client-booking-confirm');
 
-  await confirm.getByRole('button', { name: 'Confirm booking' }).click();
+  await confirm.getByRole('button', { name: 'Send request' }).click();
   const done = card.getByRole('status');
-  await expect(done).toContainText('Booking confirmed.');
-  expect(normalise(await done.innerText())).toContain(`A simulated payment of ${formatZar(gig.price)} has been recorded.`);
+  await expect(done).toContainText('Booking requested.');
   const reference = normalise(await done.locator('.booking-ref').innerText());
   expect(reference).toMatch(/^HH-[0-9A-F]{8}$/);
-  await evidenceShot(page, '03-client-booking-confirmed');
+  await evidenceShot(page, '03-client-booking-requested');
 
   await done.getByRole('link', { name: 'View my bookings' }).click();
   await expect(page).toHaveURL(/\/bookings$/);
   const row = page.locator('.bookings-table tbody tr').filter({ hasText: reference });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(gig.title);
-  await expect(row).toContainText('Confirmed');
+  await expect(row.locator('.booking-status')).toHaveText('Requested');
+  await expect(row.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
   expect(normalise(await row.locator('td[data-label="Amount"]').innerText())).toBe(formatZar(gig.price));
   await evidenceShot(page, '04-client-booking-history');
 
   // The browser flow must have produced exactly one persisted booking.
   const history = await api.clientBookings(await sessionToken(page));
   expect(history.bookings).toHaveLength(1);
+  expect(history.bookings[0].status).toBe('requested');
   expect(history.bookings[0].amount).toBe(gig.price);
   expect(`HH-${history.bookings[0].id.slice(-8).toUpperCase()}`).toBe(reference);
   state.gigId = history.bookings[0].gig;
   state.bookingId = history.bookings[0].id;
 });
 
-test('freelancer dashboard shows the income and illustrative tax', async ({ page }) => {
+test('freelancer accepts and completes the booking, then sees income and illustrative tax', async ({ page }) => {
   expect(state.bookingId, 'booking from the previous step').toBeTruthy();
   await signIn(page, freelancer);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard' }).click();
   await expect(page).toHaveURL(/\/freelancer\/dashboard$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Bookings and income.', exact: true })).toBeVisible();
-  await expect(page.locator('.fd-tax-note')).toBeVisible();
 
-  const report = await api.income(await sessionToken(page));
+  const reference = `HH-${state.bookingId.slice(-8).toUpperCase()}`;
+  const recent = page.locator('.fd-booking').filter({ hasText: reference });
+  const token = await sessionToken(page);
+  await expect(recent.locator('.booking-status')).toHaveText('Requested');
+  expect((await api.income(token)).transactionCount).toBe(0);
+
+  await recent.getByRole('button', { name: 'Accept booking' }).click();
+  await recent.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(recent.locator('.booking-status')).toHaveText('Accepted');
+  expect((await api.income(token)).transactionCount).toBe(0);
+
+  await recent.getByRole('button', { name: 'Mark complete' }).click();
+  await recent.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(recent.locator('.booking-status')).toHaveText('Completed');
+  await expect.poll(() => metricValue(page, 'Transaction count')).toBe('1');
+
+  const report = await api.income(token);
   const expected = illustrativeTax({
     yearToDateIncome: gig.price,
     asOfDate: report.taxYear.asOfDate,
@@ -154,11 +170,21 @@ test('freelancer dashboard shows the income and illustrative tax', async ({ page
   const currentRow = months.filter({ hasText: current.label });
   expect(normalise(await currentRow.locator('.fd-month-amount').innerText())).toBe(formatZar(gig.price));
 
-  const recent = page.locator('.fd-booking').filter({
-    hasText: `Booking #${state.bookingId.slice(-6).toUpperCase()}`
-  });
   await expect(recent).toHaveCount(1);
   await evidenceShot(page, '05-freelancer-income-tax-dashboard');
+});
+
+test('client can see completion and the recorded payment in booking history', async ({ page }) => {
+  await signIn(page, client);
+  await page.goto('/bookings');
+
+  const row = page.locator('.bookings-table tbody tr').filter({ hasText: gig.title });
+  await expect(row.locator('.booking-status')).toHaveText('Completed');
+  await row.getByText('Activity', { exact: true }).click();
+  await expect(row.getByText('Accepted by freelancer')).toBeVisible();
+  await expect(row.getByText('Completed by freelancer')).toBeVisible();
+  await expect(page.getByText('Simulated total paid')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Cancel booking' })).toHaveCount(0);
 });
 
 test('sign-out revokes the session and protected pages require sign-in again', async ({ page }) => {

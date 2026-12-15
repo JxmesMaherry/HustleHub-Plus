@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
+import BookingActions from '../components/bookings/BookingActions';
+import BookingProgress from '../components/bookings/BookingProgress';
+import { bookingReference, toSafeBookings } from '../components/bookings/bookingFormat';
+import '../components/bookings/bookings.css';
 import '../styles/freelancerDashboard.css';
 
 const currencyFormatter = new Intl.NumberFormat('en-ZA', {
@@ -119,22 +123,15 @@ export default function FreelancerDashboardPage() {
     async function loadBookings() {
       try {
         const data = await request('/api/bookings/freelancer', { signal });
+        const parsed = toSafeBookings(data);
 
-        if (
-          !Array.isArray(data?.bookings) ||
-          !data.bookings.every((booking) => (
-            booking &&
-            typeof booking.id === 'string' &&
-            isMoney(booking.amount) &&
-            typeof booking.status === 'string'
-          ))
-        ) {
+        if (!parsed || parsed.length !== data.bookings.length) {
           throw new Error('The API returned invalid booking data.');
         }
 
         // Booking history is already ordered newest-first by the API.
         if (!signal.aborted) {
-          setBookings({ loading: false, data: data.bookings.slice(0, 5), error: '' });
+          setBookings({ loading: false, data: parsed, error: '' });
         }
       } catch (error) {
         if (!signal.aborted) {
@@ -157,6 +154,17 @@ export default function FreelancerDashboardPage() {
     setRefreshKey((current) => current + 1);
   }
 
+  function updateBooking(updated) {
+    setBookings((current) => ({
+      ...current,
+      data: current.data.map((booking) => booking.id === updated.id ? updated : booking)
+    }));
+    if (updated.status === 'completed') {
+      setIncome({ loading: true, data: null, error: '' });
+      setRefreshKey((current) => current + 1);
+    }
+  }
+
   const isLoading = income.loading || bookings.loading;
   const report = income.data;
   const taxEstimate = report?.taxEstimate;
@@ -172,8 +180,7 @@ export default function FreelancerDashboardPage() {
         <p className="eyebrow">Freelancer workspace</p>
         <h1>Bookings and income.</h1>
         <p className="page-description">
-          Your confirmed HustleHub+ earnings, estimated annual tax and recent
-          client bookings. Financial figures come from your own account.
+          Manage requests and bookings, and view earnings and estimated annual tax.
         </p>
       </header>
 
@@ -303,9 +310,8 @@ export default function FreelancerDashboardPage() {
         <div className="fd-section-heading">
           <div>
             <p className="eyebrow">Booking activity</p>
-            <h2 id="fd-bookings-title">Recent bookings</h2>
+            <h2 id="fd-bookings-title">Requests and bookings</h2>
           </div>
-          <p className="fd-caption">Latest 5</p>
         </div>
 
         {bookings.loading ? (
@@ -317,7 +323,7 @@ export default function FreelancerDashboardPage() {
         ) : bookings.data.length === 0 ? (
           <div className="fd-empty">
             <p>No bookings yet.</p>
-            <p>Bookings will appear here when clients book your gigs.</p>
+            <p>Requests will appear here when clients request your gigs.</p>
           </div>
         ) : (
           <ul className="fd-booking-list">
@@ -325,18 +331,20 @@ export default function FreelancerDashboardPage() {
               <li className="fd-booking" key={booking.id}>
                 <div className="fd-booking-main">
                   <span className="fd-booking-reference">
-                    Booking #{booking.id.slice(-6).toUpperCase()}
+                    {booking.gigTitle || 'Booking'}
                   </span>
+                  <span className="booking-ref">{bookingReference(booking.id)}</span>
                   <span className="fd-booking-date">
                     {formatDate(booking.createdAt)}
                   </span>
                 </div>
                 <div className="fd-booking-meta">
-                  <span className="fd-booking-status">{booking.status}</span>
+                  <BookingProgress booking={booking} />
                   <span className="fd-booking-amount">
                     {currencyFormatter.format(booking.amount)}
                   </span>
                 </div>
+                <BookingActions booking={booking} onUpdated={updateBooking} />
               </li>
             ))}
           </ul>

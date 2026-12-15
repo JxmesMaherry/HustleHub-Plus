@@ -1,6 +1,6 @@
 # Running HustleHub+ with Docker Compose
 
-The default stack runs the React client, the HTTPS API and a single-node MongoDB 8 replica set. The replica set enables the transaction that commits each booking and its simulated payment together. Compose waits for MongoDB to elect a writable primary before starting the API, then waits for API health before starting the client.
+The default stack runs the React client, the HTTPS API and a single-node MongoDB 8 replica set. The replica set enables the transaction that commits booking completion and its simulated payment together. Compose waits for MongoDB to elect a writable primary before starting the API, then waits for API health before starting the client.
 
 ## Portfolio demo
 
@@ -77,7 +77,7 @@ docker compose down
 node scripts/ci/integration.mjs smoke
 ```
 
-The smoke test checks certificate trust, frontend routing, registration and login, creating a gig, booking it, idempotent replay and the freelancer's income. The same runner supports `functional`, `security`, `limits` and `browser`. See the [CI setup](../ci/devsecops.md#local-verification-on-macos) for their dependencies.
+The smoke test checks certificate trust, frontend routing, registration and login, creating a gig, requesting it, checking allowed transitions and ownership, completing it concurrently, and verifying the freelancer's income. The same runner supports `functional`, `security`, `limits` and `browser`. See the [CI setup](../ci/devsecops.md#local-verification-on-macos) for their dependencies.
 
 ## Troubleshoot
 
