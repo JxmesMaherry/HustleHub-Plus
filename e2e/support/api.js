@@ -6,13 +6,14 @@ const https = require('node:https');
 const crypto = require('node:crypto');
 const { settings, readCertificate } = require('./settings');
 
-const ca = readCertificate(settings.caCertPath);
+let ca;
 
 function request(method, path, { body, token, headers = {} } = {}) {
   const url = new URL(path, settings.apiUrl);
   const payload = body === undefined ? undefined : JSON.stringify(body);
 
   return new Promise((resolve, reject) => {
+    ca ??= readCertificate(settings.caCertPath);
     const req = https.request(url, {
       method,
       ca,

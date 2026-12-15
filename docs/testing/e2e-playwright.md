@@ -33,7 +33,7 @@ The gig is priced at R250 000 so that the projected annual income reaches a taxa
 
 The API uses a self-signed local certificate. The suite does **not** use `ignoreHTTPSErrors` and does not disable TLS anywhere in application code:
 
-- **Browser:** `playwright.config.js` computes the SHA-256 hash of the public key in `api/certs/localhost-cert.pem` and launches only the test browser with `--ignore-certificate-errors-spki-list=<hash>`. Chromium accepts that one key and still rejects every other untrusted certificate.
+- **Browser:** The worker fixture hashes the selected public certificate's key and pins it when launching Chromium. Test discovery and `npm --prefix e2e test -- --list` work before the certificate is available.
 - **Node fixtures:** `support/api.js` passes the same file as the `ca` for HTTPS requests, so certificate verification stays on.
 - If the API presents a different certificate, global setup stops with `presented a certificate that does not match`.
 
@@ -58,11 +58,19 @@ All settings are optional environment variables.
 |---|---|---|
 | `E2E_BASE_URL` | `http://localhost:5173` | Frontend origin. Playwright starts Vite there unless a frontend is already listening. |
 | `E2E_API_URL` | `https://localhost:4000` | API origin, used for `VITE_API_URL` and the fixtures. |
-| `E2E_CA_CERT` | `../api/certs/localhost-cert.pem` | Certificate to trust, relative to `e2e/`. |
+| `E2E_CA_CERT` | Native certificate if present, otherwise the exported Compose certificate | Public certificate to trust. Use an absolute path or a path relative to `e2e/` for an explicit override. |
 | `E2E_SKIP_WEBSERVER` | unset | Set to `1` when the frontend is started separately (for example by Docker Compose). |
 | `E2E_CHROMIUM_PATH` | unset | Use a preinstalled Chrome/Chromium instead of the Playwright download. |
 
 `CLIENT_ORIGIN` in `api/.env` must equal `E2E_BASE_URL`.
+
+For a disposable Docker run, use `node scripts/ci/integration.mjs browser` from the repository root. This runner starts its own stack and exports its public certificate. With the standard development stack already running, export its public certificate and use it explicitly if the native certificate also exists.
+
+```bash
+mkdir -p api/certs
+docker compose cp api:/app/certs/localhost-cert.pem api/certs/compose-localhost-cert.pem
+E2E_SKIP_WEBSERVER=1 E2E_CA_CERT=../api/certs/compose-localhost-cert.pem npm --prefix e2e test
+```
 
 ## Run locally
 
