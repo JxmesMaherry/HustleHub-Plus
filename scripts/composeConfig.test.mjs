@@ -5,8 +5,12 @@ import { readFileSync } from 'node:fs';
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const compose = read('compose.yaml');
 const overlay = read('compose.ci.yaml');
+const native = read('compose.native.yaml');
+const nativeEnv = read('api/.env.example');
+const monitoring = read('compose.monitoring.yaml');
 const example = read('.env.example');
 const certInit = read('docker/cert-init.sh');
+const tlsImage = read('docker/tls.Dockerfile');
 const mongoInit = read('docker/mongo-init.sh');
 const smoke = read('scripts/compose-smoke.mjs');
 
@@ -33,10 +37,10 @@ test('configures exact CORS origin to match the browser host port', () => {
   assert.match(example, /CLIENT_ORIGIN=http:\/\/localhost:5173/);
 });
 
-test('does not hardcode live MongoDB credentials or JWT secrets', () => {
-  assert.match(compose, /MONGO_URI: \$\{MONGO_URI:-\}/);
+test('uses the local database even if an older environment still has an Atlas URI', () => {
+  assert.match(compose, /MONGO_URI: mongodb:\/\/mongo:27017\/hustlehub\?replicaSet=rs0/);
   assert.match(compose, /JWT_SECRET: \$\{JWT_SECRET:-\}/);
-  assert.match(example, /^MONGO_URI=$/m);
+  assert.doesNotMatch(example, /^MONGO_URI=/m);
   assert.match(example, /^JWT_SECRET=$/m);
   assert.doesNotMatch(compose, /mongodb\+srv:\/\//);
 });
@@ -50,8 +54,10 @@ test('uses HTTPS inside the API container with trusted health probes', () => {
 
 test('initialises local certificates separately from both application images', () => {
   assert.match(compose, /tls-init:/);
-  assert.match(compose, /cert-init\.sh:/);
+  assert.match(compose, /dockerfile: tls\.Dockerfile/);
   assert.match(compose, /service_completed_successfully/);
+  assert.match(tlsImage, /RUN apk add --no-cache openssl/);
+  assert.doesNotMatch(certInit, /apk add/);
   assert.match(certInit, /openssl req -x509/);
   assert.match(certInit, /subjectAltName=DNS:localhost,IP:127\.0\.0\.1/);
 });
@@ -66,24 +72,33 @@ test('starts the frontend only after API container health succeeds', () => {
   assert.match(compose, /client:[\s\S]*depends_on:[\s\S]*api:[\s\S]*condition: service_healthy/);
 });
 
-test('the CI overlay contains a MongoDB replica-set service with no host port published', () => {
-  assert.match(overlay, /mongo:/);
-  assert.match(overlay, /image: mongo:8\.0/);
-  assert.match(overlay, /--replSet.*rs0/);
+test('the local replica set persists its data without publishing the database port', () => {
+  const mongo = compose.split('  mongo:')[1].split('  mongo-init:')[0];
+  assert.match(mongo, /image: mongo:8\.0/);
+  assert.match(mongo, /--replSet.*rs0/);
+  assert.match(mongo, /mongo_data:\/data\/db/);
+  assert.doesNotMatch(mongo, /\n\s+ports:/);
   assert.doesNotMatch(overlay, /\n\s+ports:/);
+});
+
+test('native development opts in to a loopback bind and connects directly', () => {
+  assert.match(native, /127\.0\.0\.1:27017:27017/);
+  assert.match(nativeEnv, /mongodb:\/\/127\.0\.0\.1:27017\/hustlehub\?replicaSet=rs0&directConnection=true/);
 });
 
 test('the replica-set initializer waits for a writable primary', () => {
   assert.match(mongoInit, /rs\.initiate/);
   assert.match(mongoInit, /host: "mongo:27017"/);
   assert.match(mongoInit, /isWritablePrimary/);
-  assert.match(overlay, /mongo-init:[\s\S]*condition: service_healthy/);
+  assert.match(compose, /mongo-init:[\s\S]*condition: service_healthy/);
+  assert.match(compose, /mongo-init:\s*\n\s+condition: service_completed_successfully/);
 });
 
-test('CI always overrides the Atlas URI with an isolated database', () => {
+test('CI uses its own database name and the shared replica-set startup', () => {
+  assert.match(overlay, /^name: hustlehub-ci$/m);
   assert.match(overlay, /MONGO_URI: mongodb:\/\/mongo:27017\/hustlehub_ci\?replicaSet=rs0/);
   assert.match(overlay, /COMPOSE_CI_FIXTURE: "true"/);
-  assert.match(overlay, /mongo-init:[\s\S]*condition: service_completed_successfully/);
+  assert.doesNotMatch(overlay, /--replSet|mongo-init:/);
 });
 
 test('CI uses a generated signing secret rather than a committed credential', () => {
@@ -95,6 +110,17 @@ test('CI disables outbound Grafana delivery', () => {
   for (const key of ['GRAFANA_LOKI_URL', 'GRAFANA_LOKI_USER', 'GRAFANA_LOKI_TOKEN']) {
     assert.match(overlay, new RegExp(`${key}: ""`));
   }
+  assert.match(overlay, /LOCAL_LOKI_ENABLED: "false"/);
+});
+
+test('the default stack logs to stdout and optional monitoring runs entirely locally', () => {
+  assert.doesNotMatch(compose, /GRAFANA_LOKI_|LOCAL_LOKI_ENABLED|loki:|grafana:/);
+  assert.match(monitoring, /LOCAL_LOKI_ENABLED: "true"/);
+  assert.match(monitoring, /loki_data:\/loki/);
+  assert.match(monitoring, /grafana_data:\/var\/lib\/grafana/);
+  assert.match(monitoring, /127\.0\.0\.1:3000:3000/);
+  assert.doesNotMatch(monitoring, /3100:3100/);
+  assert.match(read('docker/grafana/datasources.yaml'), /url: http:\/\/loki:3100/);
 });
 
 test('the integration smoke script refuses non-disposable databases', () => {

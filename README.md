@@ -90,9 +90,9 @@ The browser uses `sessionStorage` for its JWT. This is an explicit security trad
 
 ### Structured events and monitoring
 
-The API writes structured Winston JSON events for authentication outcomes, bookings, transaction commits, start-up, and errors. Records use server-generated request IDs and an allowlist of safe fields. Optional Grafana Cloud Loki delivery uses a write-only access token. With Grafana unset, logging continues to stdout.
+The API writes structured Winston JSON events for authentication outcomes, bookings, transaction commits, start-up, and errors. Records use server-generated request IDs and an allowlist of safe fields. Docker logs are available from the default stack. An optional Compose overlay adds self-hosted Loki and Grafana.
 
-[Event contract](docs/monitoring/structured-events.md) · [Grafana configuration](docs/monitoring/grafana-cloud.md) · [Dashboard definition](docs/monitoring/grafana-dashboard.json)
+[Event contract](docs/monitoring/structured-events.md) · [Local Grafana setup](docs/docker/local-services.md#local-grafana-and-loki) · [Dashboard definition](docs/monitoring/grafana-dashboard.json)
 
 ## Architecture and technology
 
@@ -106,25 +106,25 @@ Express API (Node.js)
    |-- Roles, ownership, validation, rate limits
    |-- Gigs and idempotent bookings
    |-- Income analytics and tax projection
-   |-- Structured event logging ----> Grafana Cloud Loki (optional)
+   |-- Structured event logging ----> Local Loki and Grafana (optional)
    |
    v
-MongoDB Atlas (Mongoose; transactional booking records)
+MongoDB 8 replica set (Mongoose; transactional booking records)
 
-Docker Compose: non-root API + non-root Nginx client + TLS initializer
-GitHub Actions: tests + builds + dependency audits + Docker integration + Sonar
+Docker Compose: non-root API, non-root Nginx client, TLS initializer, persistent MongoDB
+GitHub Actions: tests + builds + dependency audits + Docker integration
 ```
 
 | Layer | Main technologies |
 |---|---|
 | Frontend | React, React Router, Vite, JavaScript, CSS |
 | Backend | Node.js, Express 5, Mongoose |
-| Database | MongoDB Atlas |
+| Database | MongoDB 8 replica set with a named Docker volume |
 | Identity | bcrypt, JWT, server-side session versions |
 | Security | Helmet, CORS, validation, sanitisation, rate limiting, idempotency keys |
-| Monitoring | Winston, Grafana Cloud Loki (optional) |
+| Monitoring | Winston, Local Loki and Grafana (optional) |
 | Containers | Docker, Nginx, Docker Compose |
-| CI / analysis | GitHub Actions, `npm audit`, SonarQube Cloud |
+| CI / analysis | GitHub Actions, `npm audit`, local SonarQube Community Build, optional SonarCloud |
 | Testing | Node.js test runner, Vitest, React Testing Library, Postman CLI, Playwright |
 
 The React client never connects to MongoDB directly. Authentication, prices, financial records, and administrator permissions are controlled by the API.
@@ -135,16 +135,14 @@ The React client never connects to MongoDB directly. Authentication, prices, fin
 
 ### Requirements
 
-- Node.js 22+ and npm (the frontend CI build uses Node.js 24).
-- MongoDB Atlas access, including valid credentials and an appropriate IP access-list entry.
-- Docker Desktop for the containerised workflow.
-- OpenSSL for local HTTPS certificates.
+- Docker Desktop or Docker Engine with Compose for the application stack and database.
+- OpenSSL on the host to generate a JWT signing secret.
+- Node.js 24 and npm if running the API and frontend on the host or running local tests.
 
-Copy the repository's HTTPS clone URL from GitHub, then:
+For a fresh checkout, clone the portfolio repository.
 
 ```bash
-# Replace the placeholder with this repository's actual clone URL.
-git clone <repository-clone-url> HustleHub-Plus
+git clone https://github.com/ST10437403-JamesMaherry/HustleHub-Plus.git
 cd HustleHub-Plus
 ```
 
@@ -155,13 +153,12 @@ Use the committed lockfiles to install dependencies. The **root `.env` is used f
 From the repository root:
 
 ```bash
-cp .env.example .env
-open -e .env
+# Create .env on the first run. Keep your current file if JWT_SECRET is already set.
+(umask 077; set -C; printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)" > .env)
 
-# Docker Desktop must be running; .env must contain your own Atlas MONGO_URI and JWT_SECRET.
 docker compose config --quiet
 docker compose up --build -d --wait
-docker compose ps api client
+docker compose ps
 ```
 
 Keep these browser-facing addresses in the root `.env`:
@@ -194,18 +191,21 @@ Stop the normal stack with:
 docker compose down
 ```
 
-Do not use `--volumes` for the ordinary stack unless you deliberately want to regenerate its certificate.
+This preserves database records and the local certificate in named volumes. Use `--volumes` only for an intentional reset. The new database starts empty. See the [external service inventory](docs/docker/local-services.md) for local Grafana and SonarQube.
 
 ### Option B — Native development servers
 
 ```bash
+docker compose -f compose.yaml -f compose.native.yaml up -d --wait mongo
+docker compose -f compose.yaml -f compose.native.yaml run --rm --no-deps mongo-init
+
 npm --prefix api ci
 npm --prefix client ci
-cp api/.env.example api/.env
-cp client/.env.example client/.env
+[ -f api/.env ] || cp api/.env.example api/.env
+[ -f client/.env ] || cp client/.env.example client/.env
 mkdir -p api/certs
 
-# Generate a signing secret and place it in api/.env, together with your own MONGO_URI.
+# Generate a signing secret and set JWT_SECRET in api/.env.
 openssl rand -hex 32
 
 # Create a local self-signed certificate for the HTTPS API.
@@ -226,11 +226,11 @@ npm --prefix api start
 npm --prefix client run dev
 ```
 
-Set `VITE_API_URL=https://localhost:4000` in `client/.env` and `CLIENT_ORIGIN=http://localhost:5173` in `api/.env`. Trust the local public certificate in your browser before testing authenticated requests.
+If you have an older `api/.env`, set `MONGO_URI=mongodb://127.0.0.1:27017/hustlehub?replicaSet=rs0&directConnection=true`. Set `VITE_API_URL=https://localhost:4000` in `client/.env` and `CLIENT_ORIGIN=http://localhost:5173` in `api/.env`. Trust the local public certificate in your browser before testing authenticated requests.
 
 ### Administrator setup
 
-Public registration does not grant the administrator role. For a **local or controlled test database**, register an account normally, then change that account's `role` from `client` to `admin` in the MongoDB `users` collection, retaining its password hash. Sign in again after the role change. Do not expose administrator provisioning as a public endpoint.
+Public registration does not grant the administrator role. To provision a local administrator, register a client and promote the account using the [Compose guide](docs/docker/compose.md#keep-or-inspect-local-data). Sign in again after the role change. Do not expose administrator provisioning as a public endpoint.
 
 An administrator password appeared in the repository's older Git history. Treat that historical credential as compromised and rotate it wherever it is still valid. New installations should use independent credentials.
 
@@ -277,7 +277,7 @@ npm --prefix client run lint
 npm --prefix client run build
 ```
 
-**Integration testing:** The Postman functional/security suites exercise live HTTPS endpoints and a real database; Playwright drives the real browser journey. They generate fresh users, and API rate limiters are in memory, so each full suite needs a fresh API process. Prefer the repository's disposable Docker integration stack rather than creating test data in a long-lived Atlas database.
+**Integration testing:** The Postman functional/security suites exercise live HTTPS endpoints and a real database; Playwright drives the real browser journey. They generate fresh users, and API rate limiters are in memory, so each full suite needs a fresh API process. Use the disposable Docker integration stack for test records and a clean rate-limit state.
 
 - [Functional API collection and runner instructions](postman/README.md)
 - [Browser end-to-end tests](docs/testing/e2e-playwright.md)
@@ -288,9 +288,9 @@ npm --prefix client run build
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) defines independent jobs for configuration contracts, backend coverage, frontend tests/lint/build, dependency audits, five isolated Docker integration suites, and SonarQube Cloud analysis. A final `CI gate` evaluates the required results and fails when an essential check fails.
 
-**Personal-repository migration is not yet complete:** The imported workflow's Sonar job is scoped to the former development branch (`dev`), and its Sonar project configuration still points at an externally managed organisation. On the personal repository's `main`, the Sonar job is currently skipped by design. **A green `main` workflow is not proof of a passing Sonar quality gate** until both the repository's Sonar settings and main-branch workflow conditions are updated and a real scan passes. The [engineering playbook](HUSTLEHUB_PLAYBOOK.md#personal-service-ownership) lists the exact migration work.
+SonarCloud is optional. When enabled with personal repository settings, its quality gate is required for `main` and pull requests targeting it. For local static analysis, run [SonarQube Community Build](docs/docker/local-services.md#local-sonarqube).
 
-CI uses disposable MongoDB and generated test secrets; it does not need a production Atlas URI. GitHub Actions repository secrets do not travel with a Git push.
+CI uses disposable MongoDB and generated test secrets. Configure Actions variables and secrets directly in GitHub if you enable SonarCloud.
 
 ## Engineering evidence
 
@@ -340,7 +340,7 @@ The detailed [evidence index](evidence/part3/README.md) and historical test repo
 - **Browser and API security:** The frontend is HTTP-only on localhost for development, while the API uses a self-signed HTTPS certificate. A hosted release needs trusted end-to-end TLS, a browser-facing CSP, and a review of JWT storage and explicit verification algorithms.
 - **Rate limiting:** Counters are currently per-process and in memory; multi-instance deployments require a shared backing store.
 - **Observability:** Cloud log delivery is optional. Alerting, dashboards, retention and access should be owned independently for long-term operation.
-- **Infrastructure ownership:** Migrate Sonar, Atlas credentials, administrator credentials and optional Grafana configuration to personally controlled resources before independent deployment or publication.
+- **Local infrastructure:** The single-node database and self-signed certificate are configured for development. Public deployment needs its own database access controls and TLS.
 - **Repository history:** Rotating credentials exposed in earlier commits is necessary; changing this README does not remove earlier Git history or historical documents.
 
 ## Project documentation
@@ -351,10 +351,11 @@ The detailed [evidence index](evidence/part3/README.md) and historical test repo
 - [Tax estimation](docs/finance/tax-estimation.md)
 - [API and financial contract](docs/finance/income-api-contract.md)
 - [Docker Compose](docs/docker/compose.md)
+- [External service inventory and local alternatives](docs/docker/local-services.md)
 - [CI workflow explanation](docs/ci/devsecops.md)
 - [Security testing](docs/testing/security-postman-suite.md)
 - [Browser testing](docs/testing/e2e-playwright.md)
-- [Grafana monitoring](docs/monitoring/grafana-cloud.md)
+- [Local Grafana monitoring](docs/docker/local-services.md#local-grafana-and-loki)
 
 ## References
 

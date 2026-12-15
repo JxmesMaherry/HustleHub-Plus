@@ -179,10 +179,9 @@ jobs:
         run: docker compose --env-file /dev/null -p hustlehub-ci -f compose.yaml -f compose.ci.yaml down --volumes --remove-orphans
 
   sonar:
-    name: Sonar quality gate (dev)
+    name: SonarCloud quality gate
     needs: [configuration, backend, frontend]
-    # The existing Sonar Free project analyses dev and pull requests targeting dev.
-    if: github.ref == 'refs/heads/dev' || (github.event_name == 'pull_request' && github.base_ref == 'dev')
+    if: vars.SONAR_ENABLED == 'true' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -203,11 +202,14 @@ jobs:
         with:
           name: frontend-coverage
           path: client/coverage
-      - name: Require the Sonar token and both coverage files
+      - name: Require the repository's Sonar configuration and both coverage files
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
         run: |
-          test -n "$SONAR_TOKEN" || { echo 'SONAR_TOKEN is required for the dev quality gate.'; exit 1; }
+          test -n "$SONAR_TOKEN" || { echo 'SONAR_TOKEN is required when SONAR_ENABLED is true.'; exit 1; }
+          test -n "$SONAR_ORGANIZATION" && test -n "$SONAR_PROJECT_KEY" || { echo 'Set SONAR_ORGANIZATION and SONAR_PROJECT_KEY.'; exit 1; }
           test -s api/coverage/lcov.info
           test -s client/coverage/lcov.info
       - name: Analyse source and wait for the blocking quality gate
@@ -217,6 +219,8 @@ jobs:
         with:
           args: >-
             -Dsonar.host.url=https://sonarcloud.io
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
 
@@ -237,5 +241,5 @@ jobs:
       - name: Reject failed, cancelled or unexpectedly skipped checks
         env:
           CI_JOB_RESULTS: ${{ toJSON(needs) }}
-          CI_SONAR_REQUIRED: ${{ github.ref == 'refs/heads/dev' || (github.event_name == 'pull_request' && github.base_ref == 'dev') }}
+          CI_SONAR_REQUIRED: ${{ vars.SONAR_ENABLED == 'true' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main')) }}
         run: node scripts/ci/gate.cjs

@@ -25,7 +25,7 @@ if (process.env.GITHUB_ACTIONS === 'true') {
   console.log(`::add-mask::${adminPassword}`);
 }
 
-// Explicit test values and an empty env file prevent a local Atlas configuration from entering CI.
+// Explicit test values and an empty env file keep local configuration out of CI.
 const env = {
   ...process.env,
   CI: 'true', CI_JWT_SECRET: jwtSecret, JWT_SECRET: jwtSecret,
@@ -68,6 +68,7 @@ function verifyCompose() {
   assert.equal(api.environment.JWT_SECRET, jwtSecret);
   assert.equal(api.environment.USE_HTTPS, 'true');
   assert.equal(api.environment.CLIENT_ORIGIN, 'http://localhost:5173');
+  assert.equal(api.environment.LOCAL_LOKI_ENABLED, 'false');
   for (const name of ['GRAFANA_LOKI_URL', 'GRAFANA_LOKI_USER', 'GRAFANA_LOKI_TOKEN']) {
     assert.equal(api.environment[name], '');
   }

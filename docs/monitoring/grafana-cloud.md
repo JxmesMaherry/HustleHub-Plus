@@ -2,6 +2,8 @@
 
 ## Purpose and data flow
 
+For the supported Docker development workflow, use the [local Grafana and Loki setup](../docker/local-services.md#local-grafana-and-loki). The default Compose stack uses Docker logs.
+
 The P3-07 structured events (see `structured-events.md`) are also shipped to Grafana Cloud Logs (Loki) so that sign-ins, bookings, committed transactions and errors can be queried and charted.
 
 ```text
@@ -14,7 +16,7 @@ API request -> logEvent() -> Winston
 - Only Winston events are shipped. Other process output (for example Node or Mongoose deprecation warnings on stderr) is not shipped, because no collector tails stdout.
 - With no `GRAFANA_*` variables set, the API behaves exactly as before and writes to stdout only.
 
-## Grafana Cloud setup
+## Grafana Cloud setup for a host-run API
 
 1. Create a Grafana Cloud stack (free tier: 50 GB of logs per month, 14-day retention; a new stack starts with a 14-day trial and then drops to the free plan).
 2. Open **Connections -> Data sources** and find the Loki data source named `grafanacloud-<stack>-logs`. The stack also contains `-alert-state-history` and `-usage-insights` Loki data sources; those are Grafana-internal and are not the target.
@@ -37,8 +39,8 @@ API request -> logEvent() -> Winston
 Rules:
 
 - Never bake these values into an image (`ENV`, `ARG`, copied `.env` files) and never commit them.
-- Compose: supply them with `env_file` or `environment` pointing at a non-committed file, or with Compose secrets. Commit only a template containing placeholders.
-- CI: store `GRAFANA_LOKI_TOKEN` as a repository secret. Do **not** set any `GRAFANA_*` variable in test or Newman jobs unless shipping CI traffic is intended; it would mix test events into the dashboards. If it is wanted, set `NODE_ENV` (the `env` label) to a distinct value such as `ci` so the traffic can be filtered out.
+- In native development, keep the values in the ignored `api/.env` file.
+- The disposable Compose integration runner disables log shipping so its test traffic stays in Docker logs.
 - Unit tests do not load dotenv, so `npm test` never ships even if `api/.env` contains Grafana values, unless the shell itself exports `GRAFANA_*`.
 
 Behaviour when configuration is missing or invalid:

@@ -21,7 +21,7 @@ if (require.main === module) {
       lines.push(`| ${name} | ${safe} |`);
     }
     if (!sonarRequired) {
-      lines.push('', 'Sonar is outside the configured dev-branch scope for this event. This run is NOT full Sonar sign-off; require a passing PR-to-dev or dev run.');
+      lines.push('', 'SonarCloud is optional and was outside the configured scope for this run.');
     }
     console.log(lines.join('\n'));
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);

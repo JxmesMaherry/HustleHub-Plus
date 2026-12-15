@@ -2,8 +2,6 @@
 set -eu
 
 # Create local TLS material in a private Docker volume for the non-root API.
-apk add --no-cache openssl >/dev/null
-
 key=/certs/localhost-key.pem
 cert=/certs/localhost-cert.pem
 
