@@ -3,11 +3,7 @@
 
 const path = require('node:path');
 const { defineConfig, devices } = require('@playwright/test');
-const { settings, certificateSpkiHash } = require('./support/settings');
-
-// Trust exactly the local API certificate, by public-key pin, for this test
-// browser only. Production code and other certificates keep normal TLS checks.
-const spki = certificateSpkiHash(settings.caCertPath);
+const { settings } = require('./support/settings');
 
 const evidence = process.env.E2E_EVIDENCE === '1';
 const evidenceDir = path.resolve(__dirname, '../evidence/part3/e2e');
@@ -41,14 +37,7 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        launchOptions: {
-          // Optional: reuse a preinstalled Chrome/Chromium (for example a CI image).
-          executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-          args: [`--ignore-certificate-errors-spki-list=${spki}`]
-        }
-      }
+      use: { ...devices['Desktop Chrome'] }
     }
   ],
   // Start Vite unless a frontend is already listening (for example the Compose client).

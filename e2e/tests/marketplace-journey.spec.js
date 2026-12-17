@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('../support/fixtures');
 const { api, newRunId, testAccount } = require('../support/api');
 const { illustrativeTax } = require('../support/sars-oracle');
 const { signIn, sessionToken, metricValue, evidenceShot, normalise, formatZar } = require('../support/ui');

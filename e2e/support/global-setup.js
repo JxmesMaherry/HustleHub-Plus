@@ -1,10 +1,11 @@
 'use strict';
 
 const { api } = require('./api');
-const { settings } = require('./settings');
+const { settings, certificateSpkiHash } = require('./settings');
 
 // Fail fast with a clear message instead of timing out inside a browser test.
 module.exports = async function globalSetup() {
+  certificateSpkiHash(settings.caCertPath);
   let health;
 
   try {

@@ -49,6 +49,7 @@ jobs:
           node --test client/docker/containerConfig.check.mjs
           node --test scripts/composeConfig.test.mjs
           node --test scripts/ci/contract.test.cjs
+          node --test e2e/support/settings.test.cjs
           sh -n docker/cert-init.sh
           bash -n docker/mongo-init.sh
 
